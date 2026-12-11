@@ -1,0 +1,142 @@
+### exact.ind (exit 0)
+ya
+nai
+ya
+ya
+ya
+ya
+ya
+9.007199254740992e15
+4.611686018427388e18
+ya
+0
+0.5
+0.5
+
+### precision.ind (exit 1)
+Indigent stopped on line 3 (not exact):
+9007199254740993 can't be a dek exactly — write tu dek to round it on purpose
+
+### truth.ind (exit 0)
+5 counts as ya
+0 counts as nai
+0.0 counts as nai
+-0.5 counts as ya
+ya
+nai
+nai
+ya
+3 2 1 
+hits: 3
+3
+10
+ya
+ya
+ya nai
+1 0
+ya
+1
+[1, 2, 3]
+nai
+ya
+
+### wide.ind (exit 0)
+-9223372036854775808 .. 9223372036854775807
+20! = 2432902008176640000
+8000000000000000000
+4611686018427387903
+-8
+-3
+-1
+1
+123456789012345679
+9223372036854775807
+9223372036854775807
+[-9223372036854775808, 1, 9223372036854775807]
+7000000000
+top
+9007199254740993
+2500000000000000000
+-42
+
+### error case 1 (exit 1)
+prog.ind:1:5: error: this number is too big for a tal, which holds -9223372036854775808 to 9223372036854775807 — use dek for bigger numbers
+
+### error case 2 (exit 1)
+prog.ind:1:6: error: this number is too big for a tal, which holds -9223372036854775808 to 9223372036854775807 — use dek for bigger numbers
+
+### error case 3 (exit 1)
+Indigent stopped on line 1 (too big):
+the result doesn't fit in a tal (from -9223372036854775808 to 9223372036854775807)
+
+### error case 4 (exit 1)
+Indigent stopped on line 1 (too big):
+the result doesn't fit in a tal (from -9223372036854775808 to 9223372036854775807)
+
+### error case 5 (exit 1)
+Indigent stopped on line 2 (too big):
+the result doesn't fit in a tal (from -9223372036854775808 to 9223372036854775807)
+
+### error case 6 (exit 1)
+Indigent stopped on line 2 (too big):
+the result doesn't fit in a tal (from -9223372036854775808 to 9223372036854775807)
+
+### error case 7 (exit 1)
+Indigent stopped on line 1 (too big):
+the result doesn't fit in a tal (from -9223372036854775808 to 9223372036854775807)
+
+### error case 8 (exit 1)
+Indigent stopped on line 1 (too big):
+the result doesn't fit in a tal (from -9223372036854775808 to 9223372036854775807)
+
+### error case 9 (exit 1)
+Indigent stopped on line 1 (too big):
+9223372036854775808 doesn't fit in a tal
+
+### error case 10 (exit 1)
+Indigent stopped on line 1 (too big):
+99999999999999999999999999 doesn't fit in a tal
+
+### error case 11 (exit 1)
+Indigent stopped on line 1 (too big):
+1e19 doesn't fit in a tal
+
+### error case 12 (exit 1)
+Indigent stopped on line 1 (too big):
+the result doesn't fit in a tal (from -9223372036854775808 to 9223372036854775807)
+
+### error case 13 (exit 1)
+prog.ind:1:13: error: a tal range must stay between -9007199254740991 and 9007199254740991, where the compiler can check it exactly
+
+### error case 14 (exit 1)
+Indigent stopped on line 2 (out of range):
+index 9223372036854775807 is outside the list (size 2)
+
+### error case 15 (exit 1)
+Indigent stopped on line 2 (out of range):
+index -9223372036854775808 is outside the list (size 2)
+
+### error case 16 (exit 1)
+Indigent stopped on line 1 (out of range):
+slice 0..<9223372036854775808 is outside the text (size 2)
+
+### error case 17 (exit 1)
+Indigent stopped on line 1 (out of memory):
+not enough memory for this list
+
+### error case 18 (exit 1)
+Indigent stopped on line 1 (out of memory):
+this text would be too long
+
+### error case 19 (exit 1)
+Indigent stopped on line 2 (out of range):
+can't insert at 9223372036854775807 in a list of size 2
+
+### error case 20 (exit 0)
+yax
+
+### error case 21 (exit 1)
+prog.ind:1:9: error: 'ek' doesn't work on ser and vis
+
+### error case 22 (exit 1)
+prog.ind:2:7: error: ov looks inside a list, a ser or a kor, not tal

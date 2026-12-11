@@ -41,6 +41,9 @@ function program() {
         if (olos.length) opts.push(() => `${pick(olos)}(${intE(d - 1)})`);
         if (fns.length) opts.push(() => `${pick(fns)}(b: ${intE(d - 1)}, a: ${intE(d - 1)})`, () => `${pick(fns)}(${intE(d - 1)})`);
         opts.push(() => `[y pas y ov 0 tai ${R(5)}].lar`, () => `(olo(q tal) : q * ${intLit()})(${intE(d - 1)})`);
+        // C's logic: 64-bit numbers, and ya or nai as 1 or 0
+        opts.push(() => pick(["9223372036854775807", "-9223372036854775808", "4294967296", "3037000499", "9007199254740993"]));
+        opts.push(() => `(${intE(d - 1)} ${pick(["<", ">", "="])} ${intE(d - 1)})`.replace(/^/, "0 + "));
       }
     }
     return pick(opts)();
@@ -55,6 +58,7 @@ function program() {
     const opts = [() => `${intE(d)} ${pick(["<", "<=", ">", ">=", "=", "=/="])} ${intE(d)}`, () => `${realE(d)} < ${realE(d)}`];
     if (d > 0) opts.push(() => `(${boolE(d - 1)}) ${pick(["ek", "ul"])} (${boolE(d - 1)})`, () => `na (${boolE(d - 1)})`);
     if (FLEX && d > 0) {
+      opts.push(() => `${intE(d - 1)}`, () => `${intE(d - 1)} ${pick(["ek", "ul"])} ${intE(d - 1)}`, () => `${intE(d - 1)} = ${realE(d - 1)}`);
       if (lists.length) opts.push(() => `${intE(d - 1)} ov ${pick(lists)}`);
       if (kors.length) opts.push(() => `${textE(d - 1)} ov ${pick(kors)}`);
       opts.push(() => `${textE(d - 1)} ov ${textE(d - 1)}`);

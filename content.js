@@ -228,6 +228,33 @@ kan names[-1]
 olo greet(name ser, mark ser : "!") ru ser : "hi " + name + mark
 kan greet("Ana")
 kan greet(mark: "?", name: "Bo")`],
+ ["C logic", "clogic.ind", `~ tal is a 64-bit whole number: exact, and checked
+sil f : 1
+pas i ov 1 ta 20
+    f : f * i
+kan "20! = [f]"
+kan 9223372036854775807              ~ the largest tal
+
+~ As in C, a number is nai only when it is 0,
+~ and ya and nai are 1 and 0 beside numbers.
+sil left : 3
+lum left
+    kana "[left] "
+    left : left - 1
+kan ""
+ven marks : [72, 45, 90, 61]
+sil passed : 0
+pas m ov marks
+    passed : passed + (m >= 50)
+kan "[passed] passed"
+kan [m pas m ov marks zo m % 2]      ~ the odd ones
+
+~ Unlike C, a tal and a dek compare exactly, and a tal
+~ becomes a dek by itself only when nothing is lost.
+kan 9007199254740993 = 9007199254740992.0
+kan 9007199254740993 tu dek          ~ tu dek rounds on purpose
+ven d dek : 9007199254740993         ~ stops: it can't be a dek exactly
+kan d`],
  ["Compile error", "oops.ind", `~ The compiler catches mistakes before anything runs.
 sil count : 0
 pas i ov 1 ta 3
@@ -327,7 +354,17 @@ kan odd[-1]               ~ -1 is the last item`],
     tem (fill.ripa(w) + "\\n").ripa(h)
 kana box()
 kana box(h: 2, w: 4)
-kana box(fill: "*", w: 3)`]
+kana box(fill: "*", w: 3)`],
+ ["64-bit tal", "A tal holds any whole number from -9223372036854775808 to 9223372036854775807, exactly. Going past either end stops the program instead of wrapping around.", `sil f : 1
+pas i ov 1 ta 25
+    f : f * i              ~ 21! no longer fits
+    kan "[i]! = [f]"`],
+ ["Numbers as ya or nai", "As in C, a number used as a condition is nai only when it is 0, and ya and nai count as 1 and 0 beside numbers. A tal becomes a dek by itself only when it fits exactly; tu dek rounds on purpose.", `ven scores : [0, 7, 0, 3]
+sil nonzero : 0
+pas s ov scores
+    nonzero : nonzero + (s =/= 0)
+    zo s ka kan "scored [s]"
+kan "[nonzero] of [scores.lar]"`]
 ];
 
 const WORDS = [
@@ -355,7 +392,7 @@ const WORDS = [
  ["ya · nai", "yes · no", "ven ok : ya"],
  ["= · =/=", "is the same as · is not", "a =/= b"],
  ["~", "a note to the reader, ignored by the compiler", "~ like this"],
- ["tal · dek · vis · ser", "whole number · decimal number · yes/no · text", "ven x dek : 2.5"],
+ ["tal · dek · vis · ser", "64-bit whole number · decimal number · yes/no · text", "ven x dek : 2.5"],
  ["[tal]", "a list of tal (any type works inside the brackets)", "ven xs [tal] : []"],
  ["kiri()", "the text given to the program as input", "ven line : kiri()"],
  ["pila(n, v)", "a list of n independent copies of v", "pila(3, 0)"],
@@ -380,5 +417,8 @@ const WORDS = [
  ["[e pas x ov xs zo c]", "a gathering: a list (or a kor, with k -> v) built from a loop", "[x * x pas x ov xs zo x > 0]"],
  ["x ov xs", "is x in the list or text, or a key of the kor", "zo \"a\" ov name ka kan \"yes\""],
  ["xs[-1]", "count from the end: −1 is the last item", "kan words[-1]"],
- ["p tal : 1 · f(p: 2)", "a default value · a value given by name", "greet(mark: \"?\", name: \"Bo\")"]
+ ["p tal : 1 · f(p: 2)", "a default value · a value given by name", "greet(mark: \"?\", name: \"Bo\")"],
+ ["zo n · lum n", "a number as a condition: nai only when it is 0", "lum left"],
+ ["ya + 1", "ya and nai are 1 and 0 beside numbers", "count : count + (x > 3)"],
+ ["tu dek", "a tal as a dek, rounded if it must be; by itself it must fit exactly", "big tu dek"]
 ];

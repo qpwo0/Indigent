@@ -91,6 +91,15 @@ addF("CALLV with the wrong count", s => { pre(s, [69, 1, 0, 70, 0, 3]); });
 addF("CALLV with text for tal", s => { const c = s.consts.length; s.consts.push("x"); pre(s, [69, 1, 0, 1, c, 70, 1, 3]); });
 addF("compare two functions", s => { const ft = tOf(s, "fn"); pre(s, [69, 1, 0, 69, 1, 0, 33, ft, 3]); });
 addF("CALLV stack underflow", s => { pre(s, [70, 3]); });
+// ---- 64-bit tal and exact widening (seed version 5)
+addF("tal constant too big", s => { s.consts.push({ tal: "9223372036854775808" }); });
+addF("tal constant with a plus sign", s => { s.consts.push({ tal: "+5" }); });
+addF("tal constant with extra keys", s => { s.consts.push({ tal: "5", x: 1 }); });
+addF("tal constant that is a number", s => { s.consts.push({ tal: 5 }); });
+addF("tal constant used as text", s => { const c = s.consts.length; s.consts.push({ tal: "5" }); pre(s, [1, c, 52]); });
+addF("TOREAL on text", s => { const c = s.consts.length; s.consts.push("x"); pre(s, [1, c, 71, 3]); });
+addF("WIDEN on a dek", s => { const c = s.consts.length; s.consts.push(1.5); pre(s, [1, c, 72, 3]); });
+addF("dek where a tal must be", s => { const c = s.consts.length; s.consts.push(1.5); pre(s, [1, c, 2, 1, 14, 3]); });
 const progs = [
   ["value holding itself, printed", 'kel N\n    kids [N] : []\nsil n : N()\nn.kids.pon(n)\nn.kids[0].kids.pon(n)\nkan n'],
   ["text doubling (memory bomb)", 'sil s : "xxxxxxxx"\nlum ya\n    s : s + s'],
@@ -101,6 +110,9 @@ const progs = [
   ["output flood", 'lum ya\n    kana "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"'],
   ["kor growth (memory bomb)", 'ven m [tal -> tal] : [->]\nsil i : 0\nlum ya\n    m[i] : i\n    i : i + 1'],
   ["olo calling itself forever", 'olo f(g olo(tal) ru tal, n tal) ru tal : g(n)\nolo h(n tal) ru tal : f(h, n + 1)\nkan h(0)'],
+  ["64-bit factorial overflow", 'sil f : 1\npas i ov 1 ta 30\n    f : f * i\nkan f'],
+  ["inexact widening", 'ven big : 9007199254740993\nven d dek : big\nkan d'],
+  ["huge counts and positions", 'ven xs : [1]\nkan xs[9223372036854775807]'],
   ["gathering bomb", 'ven xs : [[a, b, c] pas a ov 0 tai 1000 pas b ov 0 tai 1000 pas c ov 0 tai 1000]\nkan xs.lar'],
 ];
 for (const [name, src] of progs) {
@@ -117,7 +129,7 @@ for (const [name, seed] of cases) {
 // random corruption of real seeds
 const N = +process.argv[2] || 0;
 if (N) {
-  const pool = ["t5", "t7"].flatMap(d => fs.readdirSync(path.join(__dirname, "..", d)).filter(f => f.endsWith(".ind")).map(f => { try { return S.seedOf(fs.readFileSync(path.join(__dirname, "..", d, f), "utf8")); } catch (e) { return null; } })).filter(Boolean);
+  const pool = ["t5", "t7", "t8"].flatMap(d => fs.readdirSync(path.join(__dirname, "..", d)).filter(f => f.endsWith(".ind")).map(f => { try { return S.seedOf(fs.readFileSync(path.join(__dirname, "..", d, f), "utf8")); } catch (e) { return null; } })).filter(Boolean);
   let rnd = 12345; const R = n => { rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd % n; };
   const tally = {}; const crashes = {};
   for (let i = 0; i < N; i++) {
@@ -130,13 +142,13 @@ if (N) {
       else if (pick === 2 && f.ptypes.length) f.ptypes[R(f.ptypes.length)] = R(s.types.length + 2) - 1;
       else if (pick === 3) f.ret = R(s.types.length + 2) - 1;
       else if (pick === 4 && s.types.length) { const t = s.types[R(s.types.length)]; if (t.k === "list") t.elem = R(s.types.length); else if (t.k === "map") t[R(2) ? "key" : "val"] = R(s.types.length); else if (t.k === "fn") { if (t.params.length && R(2)) t.params[R(t.params.length)] = R(s.types.length); else t.ret = R(s.types.length); } else if (t.k === "shape" && t.fields.length) t.fields[0][1] = R(s.types.length); else t.k = ["int", "real", "text", "bool", "list", "map", "fn"][R(7)]; }
-      else if (pick === 5 && s.consts.length) s.consts[R(s.consts.length)] = [1, "x", true, null, [], {}][R(6)];
+      else if (pick === 5 && s.consts.length) s.consts[R(s.consts.length)] = [1, "x", true, null, [], {}, { tal: "9223372036854775807" }, { tal: "x" }][R(8)];
       else if (pick === 6) f.lines.pop();
       else s.fns.push(JSON.parse(JSON.stringify(f)));
     }
     for (let k = 0, m = 1 + R(3); k < m && f.code.length; k++) {
       const at = R(f.code.length), how = R(4);
-      if (how === 0) f.code[at] = R(72); else if (how === 1) f.code[at] += R(5) - 2; else if (how === 2) f.code[at] = R(2000) - 1000; else f.code.splice(at, 1);
+      if (how === 0) f.code[at] = R(74); else if (how === 1) f.code[at] += R(5) - 2; else if (how === 2) f.code[at] = R(2000) - 1000; else f.code.splice(at, 1);
     }
     const r = attempt(s, { maxSteps: 200000 });
     const key = r.startsWith("CRASH") ? "CRASH" : r.startsWith("FAULT") ? "FAULT" : r;

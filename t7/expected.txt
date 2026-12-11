@@ -163,8 +163,8 @@ the kor has no key "b"
 ### error case 23 (exit 1)
 prog.ind:1:22: error: expected a value but found 'kan'
 
-### error case 24 (exit 1)
-prog.ind:2:23: error: a zo condition must be ya or nai, not tal
+### error case 24 (exit 0)
+[1, 2, 3]
 
 ### error case 25 (exit 1)
 prog.ind:1:5: error: there's no function called 'Pt'

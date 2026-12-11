@@ -1,0 +1,18 @@
+~ a tal and a dek compare exactly
+kan 2 = 2.0
+kan 9007199254740993 = 9007199254740992.0
+kan 9007199254740993 > 9007199254740992.0
+kan 9007199254740992 = 9007199254740992.0
+kan 3 < 3.5
+kan 9223372036854775807 < 9223372036854775808.0
+kan -9223372036854775808 = -9223372036854775808.0
+ven big : 9007199254740993
+kan big tu dek            ~ tu dek rounds on purpose
+ven fine : 4611686018427387904
+ven d dek : fine          ~ a power of two is exactly a dek
+kan d
+kan [1.5, 2.0] = [1.5, 2]
+kan 1 / 2
+kan 1 / 2.0
+ven half dek : 1
+kan half / 2

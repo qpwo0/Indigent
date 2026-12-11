@@ -210,7 +210,7 @@ olo lexi(src ser, l0 tal, c0 tal, inline vis) ru [Tok]
                 lum j < n ek isdig(src[j])
                     j : j + 1
             zo j < n ek isalpha(src[j]) ka drun mis(line, col, "'" + src[i tai j + 1] + "' isn't a number")
-            toks.pon(Tok(k: zo isd ka "dek" zal "int", n: src[i tai j] tu dek, line: line, col: col, a: i, b: j))
+            toks.pon(Tok(k: zo isd ka "dek" zal "int", s: src[i tai j], n: src[i tai j] tu dek, line: line, col: col, a: i, b: j))
             col : col + (j - i)
             i : j
             vel
@@ -844,8 +844,9 @@ kel Par
             neg : ya
             nt : nx!()
         zo nt.k = "int" ul nt.k = "dek"
-            zo isunit(pk(0)) ka tem Node(k: nt.k, n: zo neg ka 0 - nt.n zal nt.n, line: t.line, col: t.col, kids: [unitx!()])
-            tem Node(k: nt.k, n: zo neg ka 0 - nt.n zal nt.n, line: t.line, col: t.col)
+            ven ds : zo neg ka "-" + nt.s zal nt.s
+            zo isunit(pk(0)) ka tem Node(k: nt.k, s: ds, n: zo neg ka 0 - nt.n zal nt.n, line: t.line, col: t.col, kids: [unitx!()])
+            tem Node(k: nt.k, s: ds, n: zo neg ka 0 - nt.n zal nt.n, line: t.line, col: t.col)
         zo neg ka drun mis(nt.line, nt.col, "expected a number after -")
         zo nt.k = "text" ka tem Node(k: "text", s: nt.s, line: t.line, col: t.col)
         zo nt.k = "kw" ek (nt.s = "ya" ul nt.s = "nai") ka tem Node(k: "bool", n: zo nt.s = "ya" ka 1 zal 0, line: t.line, col: t.col)
@@ -1024,9 +1025,9 @@ kel Par
     olo primary!() ru Node
         ven t : nx!()
         zo t.k = "int" ul t.k = "dek"
-            zo isunit(pk(0)) ka tem Node(k: t.k, n: t.n, line: t.line, col: t.col, kids: [unitx!()])
+            zo isunit(pk(0)) ka tem Node(k: t.k, s: t.s, n: t.n, line: t.line, col: t.col, kids: [unitx!()])
             zo isk("id") ka drun here("'" + pk(0).s + "' isn't a unit — declare it at the top: mira " + pk(0).s)
-            tem Node(k: t.k, n: t.n, line: t.line, col: t.col)
+            tem Node(k: t.k, s: t.s, n: t.n, line: t.line, col: t.col)
         zo t.k = "text" ka tem Node(k: "text", s: t.s, line: t.line, col: t.col)
         zo t.k = "interp"
             ven parts [Node] : []
@@ -1233,6 +1234,39 @@ olo fixedval(nd Node) ru vis
         tem ya
     tem nai
 
+~ a number as JSON writes it (plain digits from 1e-7 up to 1e21, otherwise 1.5e-7 or 1e+21),
+~ so a seed is the same byte for byte whichever VM ran the compiler
+olo jsonnum(s0 ser) ru ser
+    sil s : s0
+    sil sign : ""
+    zo s[0] = "-"
+        sign : "-"
+        s : s[1 tai s.lar]
+    sil ex : 0
+    ven at : s.ken("e")
+    zo at >= 0
+        ex : s[at + 1 tai s.lar] tu tal
+        s : s[0 tai at]
+    ven dot : s.ken(".")
+    sil ds : s
+    zo dot >= 0
+        ex : ex + dot - 1
+        ds : s[0 tai dot] + s[dot + 1 tai s.lar]
+    zal
+        ex : ex + s.lar - 1
+    lum ds.lar > 1 ek ds[0] = "0"
+        ds : ds[1 tai ds.lar]
+        ex : ex - 1
+    lum ds.lar > 1 ek ds[ds.lar - 1] = "0"
+        ds : ds[0 tai ds.lar - 1]
+    zo ds = "0" ka tem "0"
+    zo ex >= 21 ul ex < -6
+        ven tail : zo ds.lar > 1 ka "." + ds[1 tai ds.lar] zal ""
+        tem sign + ds[0] + tail + "e" + (zo ex > 0 ka "+" zal "") + (ex tu ser)
+    zo ex >= ds.lar - 1 ka tem sign + ds + "0".ripa(ex - ds.lar + 1)
+    zo ex >= 0 ka tem sign + ds[0 tai ex + 1] + "." + ds[ex + 1 tai ds.lar]
+    tem sign + "0." + "0".ripa(0 - ex - 1) + ds
+
 olo trunc(x dek) ru dek : zo x < 0.0 ka nu.sub(x) zal nu.baj(x)
 
 ~ a statement that never lets the code after it run
@@ -1377,7 +1411,7 @@ kel Gen
     vih [dek] : []
     depth tal : 0
     ~ instruction and built-in numbering of the Indigent VM
-    opn [ser] : ["HALT", "CONST", "INT", "POP", "DUP", "DUP2", "LOAD", "STORE", "GETF", "SETF", "GETI", "SETI", "LEN", "SLICE", "ADDI", "SUBI", "MULI", "DIVI", "MODI", "NEGI", "ADDR", "SUBR", "MULR", "DIVR", "MODR", "NEGR", "CONCAT", "LT", "LE", "GT", "GE", "EQ", "NE", "EQD", "NED", "NOT", "JMP", "JF", "JT", "JFK", "JTK", "CALL", "RET", "RETV", "CALLB", "STR", "STRN", "LIST", "MAKE", "COPY", "SETALL", "FILL", "SAY", "WRITE", "TOINT", "PARSEI", "PARSER", "FAIL", "STEPCHK", "RANGETEST", "KNEW", "KGET", "KSET", "KHAS", "KDEL", "KKEYS", "KVALS", "KGETOR", "KCLEAR", "CLOS", "CALLV"]
+    opn [ser] : ["HALT", "CONST", "INT", "POP", "DUP", "DUP2", "LOAD", "STORE", "GETF", "SETF", "GETI", "SETI", "LEN", "SLICE", "ADDI", "SUBI", "MULI", "DIVI", "MODI", "NEGI", "ADDR", "SUBR", "MULR", "DIVR", "MODR", "NEGR", "CONCAT", "LT", "LE", "GT", "GE", "EQ", "NE", "EQD", "NED", "NOT", "JMP", "JF", "JT", "JFK", "JTK", "CALL", "RET", "RETV", "CALLB", "STR", "STRN", "LIST", "MAKE", "COPY", "SETALL", "FILL", "SAY", "WRITE", "TOINT", "PARSEI", "PARSER", "FAIL", "STEPCHK", "RANGETEST", "KNEW", "KGET", "KSET", "KHAS", "KDEL", "KKEYS", "KVALS", "KGETOR", "KCLEAR", "CLOS", "CALLV", "TOREAL", "WIDEN"]
     bin [ser] : ["io.input", "math.sqrt", "math.floor", "math.ceil", "math.round", "math.pow", "math.absi", "math.absr", "math.maxi", "math.mini", "math.maxr", "math.minr", "s.upper", "s.lower", "s.trim", "s.has", "s.starts", "s.ends", "s.find", "s.replace", "s.repeat", "s.split", "l.has", "l.find", "l.join", "l.add", "l.insert", "l.remove", "l.pop", "l.clear", "l.reversed", "l.sorted", "l.sumi", "l.sumr", "l.min", "l.max"]
 
     ~ ---- writing instructions
@@ -1419,7 +1453,27 @@ kel Gen
         cv.pon(js)
         tem ck.lar - 1
     olo ktext!(s ser) ru tal : kk!("s" + s, jq(s))
-    olo knum!(x dek) ru tal : kk!("n" + (x tu ser), x tu ser)
+    olo knum!(x dek) ru tal : kk!("n" + (x tu ser), jsonnum(x tu ser))
+    ~ a tal too big for an instruction is kept as its exact digits
+    olo ktal!(ds ser) ru tal : kk!("t" + ds, "{\"tal\":\"" + ds + "\"}")
+
+    ~ a whole number written out: up to 64 bits, exact
+    olo wholelit!(nd Node, ds0 ser)
+        zo ds0 = ""
+            em1!("INT", nd.n tu tal)
+            tem
+        ven neg : ds0[0] = "-"
+        sil ds : zo neg ka ds0[1 tai ds0.lar] zal ds0
+        lum ds.lar > 1 ek ds[0] = "0"
+            ds : ds[1 tai ds.lar]
+        ven top : zo neg ka "9223372036854775808" zal "9223372036854775807"
+        zo ds.lar > 19 ul (ds.lar = 19 ek ds > top)
+            drun mis(nd.line, nd.col, "this number is too big for a tal, which holds -9223372036854775808 to 9223372036854775807 — use dek for bigger numbers")
+        ven small : zo neg ka "2147483648" zal "2147483647"
+        zo ds.lar < 10 ul (ds.lar = 10 ek ds <= small)
+            em1!("INT", zo neg ka 0 - (ds tu tal) zal ds tu tal)
+        zal
+            em1!("CONST", ktal!(zo neg ka "-" + ds zal ds))
     olo kbool!(b vis) ru tal : kk!(zo b ka "bt" zal "bf", zo b ka "true" zal "false")
 
     ~ ---- types
@@ -1560,8 +1614,8 @@ kel Gen
             ih : thi[t]
             tem ya
         zo isi(t)
-            il : -2147483648.0
-            ih : 2147483647.0
+            il : -9223372036854775808.0
+            ih : 9223372036854775807.0
             tem ya
         tem nai
     olo setiv!(lo dek, hi dek)
@@ -1698,6 +1752,7 @@ kel Gen
             zo rg.kids[2].k =/= "none" ka st : rg.kids[2].n
             zo pi = 0
                 zo rg.kids[0].k = "dek" ul rg.kids[1].k = "dek" ul rg.kids[2].k = "dek" ka drun mis(rg.line, rg.col, "a tal range needs whole numbers")
+                zo nu.ab(lo) > 9007199254740991.0 ul nu.ab(hi) > 9007199254740991.0 ul st > 9007199254740991.0 ka drun mis(rg.line, rg.col, "a tal range must stay between -9007199254740991 and 9007199254740991, where the compiler can check it exactly")
                 zo hx
                     hi : hi - 1.0
                     hx : nai
@@ -1728,6 +1783,18 @@ kel Gen
 
     olo conv2!(t tal, to tal, nd Node, what ser) ru tal
         zo t = to ka tem t
+        ~ C's rules: ya and nai are 1 and 0 as numbers, and a number is nai only when it is 0
+        zo t = 2 ek isn(to)
+            booltoint!()
+            ik : ya
+            il : 0.0
+            ih : 1.0
+            zo to = 0 ka tem 0
+            fit!(0, to, nd, nai, what)
+            tem to
+        zo isn(t) ek to = 2
+            truth!(t)
+            tem 2
         zo isn(t) ek isn(to)
             zo isr(t) ek isi(to) ka drun mismatch(t, to, nd)
             fit!(t, to, nd, nai, what)
@@ -1743,6 +1810,8 @@ kel Gen
     ~ the value of type t on the stack becomes type to: units are converted, and a
     ~ range is proved here or checked when the program runs. explicit is for tu.
     olo fit!(t tal, to tal, nd Node, explicit vis, what ser)
+        ~ tu dek rounds a tal on purpose; a tal that becomes a dek by itself must fit exactly
+        zo isi(t) ek isr(to) ka em!(zo explicit ka "TOREAL" zal "WIDEN")
         ven ok : ik
         sil lo : il
         sil hi : ih
@@ -1837,8 +1906,27 @@ kel Gen
         drun mis(nd.line, nd.col, "'" + what + "' can't combine " + ushow2(a) + " with " + ushow2(b))
 
     olo cond!(nd Node, what ser)
-        ven t : ex!(nd, -1)
-        zo t =/= 2 ka drun mis(nd.line, nd.col, what + " must be ya or nai, not " + tkey[t])
+        ven t : truth!(ex!(nd, -1))
+        zo t =/= 2 ka drun mis(nd.line, nd.col, what + " must be ya or nai, or a number, not " + tkey[t])
+
+    ~ a number used as ya or nai: anything but 0 is ya
+    olo truth!(t tal) ru tal
+        zo na isn(t) ka tem t
+        zo isi(t)
+            em1!("INT", 0)
+        zal
+            em1!("CONST", knum!(0.0))
+        em!("NE")
+        tem 2
+
+    ~ ya or nai on the stack becomes 1 or 0
+    olo booltoint!()
+        ven j : em1!("JF", 0)
+        em1!("INT", 1)
+        ven e : em1!("JMP", 0)
+        patch!(j)
+        em1!("INT", 0)
+        patch!(e)
 
     olo unify!(a tal, b tal, nd Node, what ser) ru tal
         zo a = b ka tem a
@@ -2337,9 +2425,8 @@ kel Gen
     olo ex0!(nd Node, want tal) ru tal
         ven k : nd.k
         zo k = "int"
-            zo nd.n > 2147483647 ka drun mis(nd.line, nd.col, "this number is too big for a tal (the largest is 2147483647)")
             ln : nd.line
-            em1!("INT", nd.n tu tal)
+            wholelit!(nd, nd.s)
             setiv!(nd.n, nd.n)
             zo nd.kids.lar > 0 ka tem withu!(nai, ures(nd.kids[0]))
             tem 0
@@ -2399,13 +2486,20 @@ kel Gen
             em1!("LOAD", 0)
             tem sht[own]
         zo k = "un"
+            ~ -9223372036854775808 is written as one number, so the smallest tal can be written at all
+            zo nd.s = "-" ek nd.kids[0].k = "int" ek nd.kids[0].s =/= "" ek nd.kids[0].kids.lar = 0
+                ln : nd.line
+                wholelit!(nd.kids[0], "-" + nd.kids[0].s)
+                setiv!(0.0 - nd.kids[0].n, 0.0 - nd.kids[0].n)
+                tem 0
+        zo k = "un"
             ven t2 : ex!(nd.kids[0], -1)
             ven nk : ik
             ven nl : il
             ven nh : ih
             ln : nd.line
             zo nd.s = "na"
-                zo t2 =/= 2 ka drun mis(nd.line, nd.col, "na needs ya or nai, not " + tkey[t2])
+                zo truth!(t2) =/= 2 ka drun mis(nd.line, nd.col, "na needs ya or nai, or a number, not " + tkey[t2])
                 em!("NOT")
                 tem 2
             zo na isn(t2) ka drun mis(nd.line, nd.col, "- needs a number, not " + tkey[t2])
@@ -2436,6 +2530,7 @@ kel Gen
                 fit!(fr, to, nd, ya, "the converted value")
                 tem to
             zo fr = to ka tem to
+            zo (fr = 2 ek isn(to)) ul (isn(fr) ek to = 2) ka tem conv2!(fr, to, nd, "the converted value")
             drun mis(nd.line, nd.col, "can't convert " + tkey[fr] + " to " + tkey[to])
         zo k = "bin" ka tem binop!(nd)
         zo k = "cond"
@@ -2523,24 +2618,44 @@ kel Gen
                 tem 2
             drun mis(nd.line, nd.col, "ov looks inside a list, a ser or a kor, not " + tkey[ct])
         zo op = "ek" ul op = "ul"
-            ven lt : ex!(nd.kids[0], -1)
+            ven lt : truth!(ex!(nd.kids[0], -1))
             ln : nd.line
             ven j : em1!(zo op = "ek" ka "JFK" zal "JTK", 0)
             ven n0 : nuv.lar
             narrow!(nd.kids[0], op = "ek")
-            ven rt : ex!(nd.kids[1], -1)
+            ven rt : truth!(ex!(nd.kids[1], -1))
             unnarrow!(n0)
             zo lt =/= 2 ul rt =/= 2 ka drun mis(nd.line, nd.col, "'" + op + "' doesn't work on " + tkey[lt] + " and " + tkey[rt])
             patch!(j)
             tem 2
-        ven lt2 : ex!(nd.kids[0], -1)
-        ven lk : ik
-        ven ll : il
-        ven lh : ih
-        ven rt2 : ex!(nd.kids[1], zo tk[lt2] = "list" ka lt2 zal -1)
-        ven rk : ik
+        sil lt2 : ex!(nd.kids[0], -1)
+        sil lk : ik
+        sil ll : il
+        sil lh : ih
+        sil rt2 : ex!(nd.kids[1], zo tk[lt2] = "list" ka lt2 zal -1)
+        sil rk : ik
         sil rl : il
         sil rh : ih
+        ~ as in C, ya and nai count as 1 and 0 in arithmetic and comparisons with numbers
+        ven arith : ["+", "-", "*", "/", "%", "<", ">", "<=", ">="].kon(op) ek lt2 =/= 3 ek rt2 =/= 3
+        ven eqmix : (op = "=" ul op = "=/=") ek ((lt2 = 2 ek isn(rt2)) ul (isn(lt2) ek rt2 = 2))
+        zo arith ul eqmix
+            ln : nd.line
+            zo rt2 = 2 ek (arith ul isn(lt2))
+                booltoint!()
+                rt2 : 0
+                rk : ya
+                rl : 0.0
+                rh : 1.0
+            zo lt2 = 2 ek (arith ul isn(rt2))
+                ven tmp0 : newslot!("_rhs")
+                em1!("STORE", tmp0)
+                booltoint!()
+                em1!("LOAD", tmp0)
+                lt2 : 0
+                lk : ya
+                ll : 0.0
+                lh : 1.0
         ven lz : lk ek ll = 0.0 ek lh = 0.0 ek isn(lt2) ek tun[lt2] = ""
         ven rz : rk ek rl = 0.0 ek rh = 0.0 ek isn(rt2) ek tun[rt2] = ""
         ln : nd.line
@@ -3654,7 +3769,7 @@ kel Gen
         ven fns [ser] : []
         pas i, nm ov oname
             fns.pon("{\"name\":" + jq(nm) + ",\"short\":" + jq(oshort[i]) + ",\"kind\":" + jq(okind[i]) + ",\"params\":" + (oparams[i] tu ser) + ",\"slots\":" + (oslots[i] tu ser) + ",\"code\":[[" + ocode[i].jun(",") + "]],\"lines\":[[" + olines[i].jun(",") + "]],\"names\":[[" + jqs(onames[i]) + "]],\"ptypes\":[[" + optypes[i].jun(",") + "]],\"ret\":" + (oret[i] tu ser) + "}")
-        tem "{\"magic\":\"indigent-seed\",\"version\":4,\"needs\":[[" + needs() + "]],\"types\":[[" + ts.jun(",") + "]],\"consts\":[[" + cv.jun(",") + "]],\"fns\":[[" + fns.jun(",") + "]]}"
+        tem "{\"magic\":\"indigent-seed\",\"version\":5,\"needs\":[[" + needs() + "]],\"types\":[[" + ts.jun(",") + "]],\"consts\":[[" + cv.jun(",") + "]],\"fns\":[[" + fns.jun(",") + "]]}"
 
 ~ ---------------------------------------------------------------- run
 

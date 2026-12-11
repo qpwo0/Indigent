@@ -159,12 +159,13 @@ footer{padding:28px max(5vw,16px) 40px;color:var(--mute);font-size:14px;text-ali
   <p class="lede">Indigent compiles itself. The compiler is an Indigent program; it was built once with a temporary helper, then compiled its own source, and has done so ever since. The only part written in another language is the small machine that runs seeds.</p>
   <div class="flow" aria-label="Pipeline"><span>Your code</span><i>→</i><span>Indigent compiler <small>(written in Indigent, running as a seed)</small></span><i>→</i><span>Seed <small>(bytecode)</small></span><i>→</i><span>Indigent VM</span></div>
   <div class="notes">
-    <div><h3>A compiler that grows from its own seed</h3><p>The compiler is 3,667 lines of Indigent: words and marks, the shape of the program, type checking and code writing. Compiled by itself, it produces a seed that is byte-for-byte identical to the one that compiled it — the fixed point that shows it really builds itself.</p></div>
-    <div><h3>The one borrowed piece</h3><p>Every computer program needs something to run on. Indigent's is the VM, in two identical versions: 1,628 lines of Java for running Indigent on a computer, and 1,141 lines of JavaScript for this page, because browsers don't run Java. It knows 71 instructions and nothing about Indigent's syntax; parsing, checking and compiling all happen in Indigent.</p></div>
+    <div><h3>A compiler that grows from its own seed</h3><p>The compiler is 3,782 lines of Indigent: words and marks, the shape of the program, type checking and code writing. Compiled by itself, it produces a seed that is byte-for-byte identical to the one that compiled it — the fixed point that shows it really builds itself.</p></div>
+    <div><h3>The one borrowed piece</h3><p>Every computer program needs something to run on. Indigent's is the VM, in two identical versions: 1,680 lines of Java for running Indigent on a computer, and 1,181 lines of JavaScript for this page, because browsers don't run Java. It knows 73 instructions and nothing about Indigent's syntax; parsing, checking and compiling all happen in Indigent.</p></div>
     <div><h3>Units that travel with numbers</h3><p><code>mira</code> declares a unit, alone (<code>mira m</code>) or from others (<code>mira N : kg*m/s^2</code>). Every number carries its unit through every calculation: km and m convert by themselves, metres plus seconds is a compile error, a square root halves the powers, and results are shown with the best-fitting name. A function written <code>olo hyp[u](…)</code> works for any unit, and the compiler works out <code>u</code> at each call.</p></div>
     <div><h3>Ranges the compiler proves</h3><p>A type like <code>tal 1 ta 6</code> or <code>dek m 0.0 ta 300.0</code> only holds those values. The compiler tracks what each value can be, through arithmetic, loops, <code>nis</code> contracts and conditions that return early. When it can prove a value fits, there is no check; when it can prove it never fits, the program doesn't compile; anything else is checked as the program runs.</p></div>
     <div><h3>Built to resist attack</h3><p>Nothing in a compiled program is trusted. Before a seed runs, a verifier follows every path through it and refuses any seed that could misuse a value, step outside its memory, or jump where it shouldn't, the same way in both VMs. A program can only use the abilities it lists and the host grants (here, reading the input box and printing). Hidden characters that make code look different from what runs are refused, and output can't carry terminal codes. There are no dependencies, every build is reproducible, and an independent rebuild proves the compiler contains nothing its source doesn't say.</p></div>
     <div><h3>Flexible without guessing</h3><p>Kors find values by key (<code>[ser -> tal]</code>), functions are values (<code>olo(x tal) : x * 2</code>) that keep a copy of what they use, gatherings build lists and kors in one line (<code>[x * x pas x ov xs zo x > 0]</code>), <code>ov</code> asks whether something is there, <code>xs[-1]</code> counts from the end, and parameters take defaults and names. Every one of them is still checked before anything runs: a kor's keys and values, and every function value's parameters and result, have fixed types the verifier follows.</p></div>
+    <div><h3>C's plain logic, without C's traps</h3><p>A <code>tal</code> is a 64-bit whole number. As in C, a number used as a condition is <code>nai</code> only when it is 0, and <code>ya</code> and <code>nai</code> count as 1 and 0 beside numbers, so <code>count : count + (x > 3)</code> just works. Unlike C, going past a <code>tal</code>'s range stops the program instead of wrapping around, a <code>tal</code> and a <code>dek</code> compare exactly, and a <code>tal</code> becomes a <code>dek</code> by itself only when nothing is lost (<code>tu dek</code> rounds on purpose).</p></div>
     <div><h3>Change is marked</h3><p><code>ven</code> makes a value that never changes; <code>sil</code> makes one that can. A kel function that changes its kel has <code>!</code> in its name, and every call writes the <code>!</code> too, so change is visible wherever it happens.</p></div>
     <div><h3>Promises in the open</h3><p><code>nis</code> states what a function needs; <code>tov</code> states what it promises about <code>ula</code>, its result. Both sit at the top of the function and are checked on every call; a broken one stops the program and quotes the condition.</p></div>
     <div><h3>Safe all the way down</h3><p>Types are checked before anything runs, unused names are errors, every <code>mor</code> must cover every case. While running, every index is checked, <code>tal</code> overflow and division by zero stop the program, recursion is limited, and errors show the chain of calls.</p></div>
@@ -410,6 +411,33 @@ kan names[-1]
 olo greet(name ser, mark ser : "!") ru ser : "hi " + name + mark
 kan greet("Ana")
 kan greet(mark: "?", name: "Bo")`],
+ ["C logic", "clogic.ind", `~ tal is a 64-bit whole number: exact, and checked
+sil f : 1
+pas i ov 1 ta 20
+    f : f * i
+kan "20! = [f]"
+kan 9223372036854775807              ~ the largest tal
+
+~ As in C, a number is nai only when it is 0,
+~ and ya and nai are 1 and 0 beside numbers.
+sil left : 3
+lum left
+    kana "[left] "
+    left : left - 1
+kan ""
+ven marks : [72, 45, 90, 61]
+sil passed : 0
+pas m ov marks
+    passed : passed + (m >= 50)
+kan "[passed] passed"
+kan [m pas m ov marks zo m % 2]      ~ the odd ones
+
+~ Unlike C, a tal and a dek compare exactly, and a tal
+~ becomes a dek by itself only when nothing is lost.
+kan 9007199254740993 = 9007199254740992.0
+kan 9007199254740993 tu dek          ~ tu dek rounds on purpose
+ven d dek : 9007199254740993         ~ stops: it can't be a dek exactly
+kan d`],
  ["Compile error", "oops.ind", `~ The compiler catches mistakes before anything runs.
 sil count : 0
 pas i ov 1 ta 3
@@ -509,7 +537,17 @@ kan odd[-1]               ~ -1 is the last item`],
     tem (fill.ripa(w) + "\\n").ripa(h)
 kana box()
 kana box(h: 2, w: 4)
-kana box(fill: "*", w: 3)`]
+kana box(fill: "*", w: 3)`],
+ ["64-bit tal", "A tal holds any whole number from -9223372036854775808 to 9223372036854775807, exactly. Going past either end stops the program instead of wrapping around.", `sil f : 1
+pas i ov 1 ta 25
+    f : f * i              ~ 21! no longer fits
+    kan "[i]! = [f]"`],
+ ["Numbers as ya or nai", "As in C, a number used as a condition is nai only when it is 0, and ya and nai count as 1 and 0 beside numbers. A tal becomes a dek by itself only when it fits exactly; tu dek rounds on purpose.", `ven scores : [0, 7, 0, 3]
+sil nonzero : 0
+pas s ov scores
+    nonzero : nonzero + (s =/= 0)
+    zo s ka kan "scored [s]"
+kan "[nonzero] of [scores.lar]"`]
 ];
 
 const WORDS = [
@@ -537,7 +575,7 @@ const WORDS = [
  ["ya · nai", "yes · no", "ven ok : ya"],
  ["= · =/=", "is the same as · is not", "a =/= b"],
  ["~", "a note to the reader, ignored by the compiler", "~ like this"],
- ["tal · dek · vis · ser", "whole number · decimal number · yes/no · text", "ven x dek : 2.5"],
+ ["tal · dek · vis · ser", "64-bit whole number · decimal number · yes/no · text", "ven x dek : 2.5"],
  ["[tal]", "a list of tal (any type works inside the brackets)", "ven xs [tal] : []"],
  ["kiri()", "the text given to the program as input", "ven line : kiri()"],
  ["pila(n, v)", "a list of n independent copies of v", "pila(3, 0)"],
@@ -562,7 +600,10 @@ const WORDS = [
  ["[e pas x ov xs zo c]", "a gathering: a list (or a kor, with k -> v) built from a loop", "[x * x pas x ov xs zo x > 0]"],
  ["x ov xs", "is x in the list or text, or a key of the kor", "zo \"a\" ov name ka kan \"yes\""],
  ["xs[-1]", "count from the end: −1 is the last item", "kan words[-1]"],
- ["p tal : 1 · f(p: 2)", "a default value · a value given by name", "greet(mark: \"?\", name: \"Bo\")"]
+ ["p tal : 1 · f(p: 2)", "a default value · a value given by name", "greet(mark: \"?\", name: \"Bo\")"],
+ ["zo n · lum n", "a number as a condition: nai only when it is 0", "lum left"],
+ ["ya + 1", "ya and nai are 1 and 0 beside numbers", "count : count + (x > 3)"],
+ ["tu dek", "a tal as a dek, rounded if it must be; by itself it must fit exactly", "big tu dek"]
 ];
 EX.push(["The compiler", "compiler.ind", null, 'kan "Hello from a compiler that compiled itself!"']);
 const KW = new Set(["ven","sil","olo","ru","tem","nis","tov","ula","zo","ka","zal","lum","pas","ov","ta","tai","sal","tiru","kes","vel","mor","kel","mi","kan","kana","vok","drun","tu","ek","ul","na","ya","nai","mira"]);

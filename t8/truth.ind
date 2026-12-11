@@ -1,0 +1,34 @@
+~ C's logic: 0 is nai, everything else is ya; ya and nai are 1 and 0 beside numbers
+zo 5 ka kan "5 counts as ya"
+zo 0 ka kan "0 counts as ya" zal kan "0 counts as nai"
+zo 0.0 ka kan "0.0 counts as ya" zal kan "0.0 counts as nai"
+zo -0.5 ka kan "-0.5 counts as ya"
+kan na 0
+kan na 3
+kan 2 ek 0
+kan 0 ul 7
+sil n : 3
+lum n
+    kana "[n] "
+    n : n - 1
+kan ""
+sil hits : 0
+pas x ov [4, 0, 7, 9]
+    hits : hits + (x > 3)
+kan "hits: [hits]"
+kan ya + ya + 1
+kan ya * 10
+kan (3 > 2) = 1
+kan nai < 1
+ven flag vis : 42
+ven none vis : 0
+kan "[flag] [none]"
+ven one tal : ya
+ven half dek : nai
+kan "[one] [half]"
+kan 7 tu vis
+kan ya tu tal
+kan [x pas x ov [0, 1, 2, 0, 3] zo x]
+olo nonzero(x tal) ru vis : x
+kan nonzero(0)
+kan nonzero(-4)

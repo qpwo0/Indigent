@@ -35,12 +35,14 @@ const named = [
   ["deep olo nesting", "ven f : " + "olo(x tal) : ".repeat(3000) + "1"],
   ["deep gathering", "kan " + "[x pas x ov ".repeat(3000) + "[1]" + "]".repeat(3000)],
   ["5000 named values", "olo g(a tal : 0) ru tal : a\nkan g(" + Array.from({ length: 5000 }, () => "a: 1").join(", ") + ")"],
+  ["huge literals", "kan " + Array.from({ length: 2000 }, (_, i) => "9".repeat(1 + i % 40)).join(" + ")],
+  ["deep truthiness", "kan " + "na ".repeat(3000) + "0"],
   ["deep interpolation", 'kan "' + "[\"".repeat(2000) + "x" + "\"]".repeat(2000) + '"'],
 ];
 for (const [n, s] of named) console.log(`  ${n.padEnd(26)} ${feed(n, s)}`);
 const N = +process.argv[2] || 300;
-const corpus = fs.readdirSync(path.join(__dirname, "..", "t5")).concat(fs.readdirSync(path.join(__dirname, "..", "t6")).map(f => "../t6/" + f), fs.readdirSync(path.join(__dirname, "..", "t7")).map(f => "../t7/" + f)).filter(f => f.endsWith(".ind")).map(f => fs.readFileSync(path.join(__dirname, "..", "t5", f), "utf8"));
-const tokens = ["ven", "sil", "olo", "zo", "ka", "zal", "pas", "ov", "ta", "tai", "lum", "mor", "kel", "tem", "kan", "nis", "tov", "mira", "(", ")", "[", "]", ":", ",", ".", "+", "-", "*", "/", "^", "\n", "    ", "x", "1", "2.5", '"t"', "ya", "nai", "tal", "dek", "[tal]", "m", "!", "->", "[->]", "olo(x tal) :", "pas x ov", "zo", "a:", "-1", "[x pas x ov xs]", "[ser -> tal]", "olo(tal) ru tal"];
+const corpus = fs.readdirSync(path.join(__dirname, "..", "t5")).concat(fs.readdirSync(path.join(__dirname, "..", "t6")).map(f => "../t6/" + f), fs.readdirSync(path.join(__dirname, "..", "t7")).map(f => "../t7/" + f), fs.readdirSync(path.join(__dirname, "..", "t8")).map(f => "../t8/" + f)).filter(f => f.endsWith(".ind")).map(f => fs.readFileSync(path.join(__dirname, "..", "t5", f), "utf8"));
+const tokens = ["ven", "sil", "olo", "zo", "ka", "zal", "pas", "ov", "ta", "tai", "lum", "mor", "kel", "tem", "kan", "nis", "tov", "mira", "(", ")", "[", "]", ":", ",", ".", "+", "-", "*", "/", "^", "\n", "    ", "x", "1", "2.5", '"t"', "ya", "nai", "tal", "dek", "[tal]", "m", "!", "->", "[->]", "olo(x tal) :", "pas x ov", "zo", "a:", "-1", "[x pas x ov xs]", "[ser -> tal]", "olo(tal) ru tal", "9223372036854775807", "-9223372036854775808", "99999999999999999999", "na 0", "ya + 1"];
 let seed = 99; const R = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
 for (let i = 0; i < N; i++) {
   let src;

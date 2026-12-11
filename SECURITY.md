@@ -73,7 +73,13 @@ its item type. Before a seed runs, `verify()` in `indigent.js` and `IndigentVM.j
    - fall off the end of a function, or return the wrong kind of result.
 
 Seed format 4 adds kors, function values and the 11 instructions that use them (`KNEW` to
-`KCLEAR`, `CLOS`, `CALLV`). A function value keeps copies of the values it uses, so it can't reach
+`KCLEAR`, `CLOS`, `CALLV`). Seed format 5 makes `tal` 64-bit: a whole number too big for an
+instruction is written as an exact constant `{"tal":"digits"}`, which the verifier accepts only
+with nothing but a canonical decimal inside the 64-bit range. `TOREAL` rounds a `tal` into a `dek` on
+purpose (`tu dek`); `WIDEN`, which the compiler places wherever a `tal` becomes a `dek` by itself,
+stops the program with `PrecisionError` unless the `dek` holds the `tal` exactly. Every whole-number
+operation checks overflow at 64 bits in both VMs (and in the bootstrap VM), and a `tal` and a `dek`
+compare exactly, so `9007199254740993 = 9007199254740992.0` is `nai` on every VM. A function value keeps copies of the values it uses, so it can't reach
 another function's slots; a missing kor key stops the program with `KeyError` in both VMs.
 
 The compiler's own 338 KB seed is verified in about 20 ms. Building the verifier caught one real
@@ -84,8 +90,10 @@ checked whole-number addition.
 
 ```
 node selftest.js            # 62 programs: bootstrap compiler + VM vs the shipped compiler + verifying VM
+                            # (3 cases changed on purpose with C's logic are checked against their new results)
 node t6test.js              # 30 unit and range cases
 node t7test.js              # 31 cases for kors, olo values, gatherings, ov, defaults and named values, on both VMs
+node t8test.js              # 26 cases for 64-bit tal, exact comparisons and numbers as ya or nai, on both VMs
 node javatest.js            # 122 cases: the Java and JavaScript VMs give identical results
 node security/ddc.js        # the trusting-trust check
 node security/attack.js 20000            # hostile seeds and programs, then 20,000 corrupted seeds
@@ -100,11 +108,11 @@ node indigent.js reproduce program.seed program.ind   # prove a seed is what its
 
 Results when this version was made:
 
-- **Hostile seeds:** all 63 hand-made attacks behave as intended. Every malformed, type-confused or undeclared-ability seed is refused before it runs, and memory bombs, endless loops and self-holding values stop cleanly. The 21 added for seed format 4 include kors keyed by decimals, kor and function types that contain themselves, a type whose written form doubles 40 times, function values made from the top level, calls of numbers as functions, and compared functions: all refused.
-- **Corrupted seeds:** across 20,000 randomly corrupted seeds, now drawn from programs that use kors and function values too, there were no host crashes and no VM faults.
-- **Both VMs:** they gave identical results on 1,538 hostile and corrupted format-2 seeds, on 842 format-3 seeds, and on 863 format-4 seeds.
-- **Random programs:** all 1,500 random programs (about 15,000 lines) gave identical output and errors from the bootstrap compiler and VM, the self-hosted compiler on the JavaScript VM, and the same compiler on the Java VM. A further 1,000 random programs using kors, olo values, gatherings, `ov`, defaults, named values and positions from the end gave identical results on both VMs.
-- **Hostile source:** across 1,016 hostile or random sources, including 20,000 nested kors and 3,000 nested olo values and gatherings, the compiler never crashed or faulted.
+- **Hostile seeds:** all 74 hand-made attacks behave as intended. Every malformed, type-confused or undeclared-ability seed is refused before it runs, and memory bombs, endless loops and self-holding values stop cleanly. The 21 added for seed format 4 include kors keyed by decimals, kor and function types that contain themselves, a type whose written form doubles 40 times, function values made from the top level, calls of numbers as functions, and compared functions: all refused. The 11 added for seed format 5 include out-of-range, signed, padded and mistyped `tal` constants, `TOREAL` and `WIDEN` on the wrong kinds of values, a `dek` passed where a `tal` must be (all refused), and 64-bit overflow, inexact widening and positions near 2^63 (all stopped cleanly).
+- **Corrupted seeds:** across 20,000 randomly corrupted seeds, drawn from programs that use kors, function values and 64-bit numbers, there were no host crashes and no VM faults.
+- **Both VMs:** they gave identical results on 1,538 hostile and corrupted format-2 seeds, on 842 format-3 seeds, on 863 format-4 seeds, and on 874 format-5 seeds.
+- **Random programs:** all 1,500 random programs (about 15,000 lines) gave identical output and errors from the bootstrap compiler and VM, the self-hosted compiler on the JavaScript VM, and the same compiler on the Java VM. A further 1,000 random programs using kors, olo values, gatherings, `ov`, defaults, named values, positions from the end, 64-bit numbers and numbers as conditions gave identical results on both VMs.
+- **Hostile source:** across 1,018 hostile or random sources, including 20,000 nested kors, 3,000 nested olo values and gatherings, and 2,000 literals of up to 40 digits, the compiler never crashed or faulted.
 - **Trusting trust:** the independent build matches `compiler.seed` byte for byte.
 
 ## What is outside Indigent's reach

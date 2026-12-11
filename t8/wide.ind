@@ -1,0 +1,24 @@
+~ tal is 64-bit: exact, and checked
+ven top : 9223372036854775807
+ven bottom : -9223372036854775808
+kan "[bottom] .. [top]"
+sil f : 1
+pas i ov 1 ta 20
+    f : f * i
+kan "20! = [f]"
+kan 4000000000 * 2000000000
+kan top / 2
+kan bottom % 10
+kan -7 / 2
+kan -7 % 2
+kan 7 % -2
+kan "123456789012345678" tu tal + 1
+kan nu.ab(-9223372036854775807)
+kan nu.mak(top, 5)
+kan [top, 1, bottom].ord()
+kan [3000000000, 4000000000].som()
+ven m [tal -> ser] : [top -> "top", 0 -> "zero"]
+kan m[9223372036854775807]
+kan 9007199254740993 tu ser
+kan 2500000000000000000.0 tu tal
+kan "-0042" tu tal

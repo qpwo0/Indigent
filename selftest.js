@@ -12,7 +12,14 @@ if (fs.existsSync("t5/errors.txt")) {
   // each case separated by a line of ====
   fs.readFileSync("t5/errors.txt", "utf8").split(/\n====\n/).forEach((c, i) => progs.push([`error case ${i + 1}`, c]));
 }
-let pass = 0, fail = 0;
+let pass = 0, fail = 0, changed = 0;
+// Rules the language changed on purpose after the bootstrap compiler was retired. For these the
+// bootstrap's old answer must still be what it was, and the shipped compiler must give the new one.
+const CHANGED = {
+  "error case 31": ["compile error 1:5: na needs ya or nai, not tal", "nai\n", "a number counts as nai only when it is 0"],
+  "error case 33": ["compile error 1:5: this number is too big for a tal (the largest is 2147483647)", "3000000000\n", "tal is 64-bit"],
+  "error case 40": ["compile error 2:7: '+' doesn't work on vis and tal", "2\n", "ya and nai are 1 and 0 next to numbers"]
+};
 const runOld = seed => { let o = ""; const r = S.runSeed(seed, s => { o += s; }, { input: "seed input" }); return o + (r.ok ? "" : S.errorText(r)); };
 const runNew = seed => { let o = ""; const r = V.runSeed(seed, s => { o += s; }, { input: "seed input", grant: ["input", "output"] }); return o + (r.ok ? "" : V.errorText(r)); };
 for (const [name, src] of progs) {
@@ -21,8 +28,9 @@ for (const [name, src] of progs) {
   catch (e) { if (e instanceof S.CompileError) a = `compile error ${e.line}:${e.col}: ${e.message}`; else throw e; }
   try { b = runNew(V.seedOf(src)); }
   catch (e) { if (e instanceof V.CompileError) b = `compile error ${e.line}:${e.col}: ${e.message}`; else b = "SELF-HOSTED COMPILER CRASHED: " + e.message; }
+  if (CHANGED[name] && a === CHANGED[name][0] && b === CHANGED[name][1]) { changed++; console.log(`new   ${name}   ${CHANGED[name][2]}`); continue; }
   if (a === b) { pass++; console.log(`ok    ${name}   ${a.split("\n").filter(Boolean).pop().slice(0, 90)}`); }
   else { fail++; console.log(`DIFF  ${name}\n  bootstrap:   ${JSON.stringify(a.slice(-400))}\n  self-hosted: ${JSON.stringify(b.slice(-400))}`); }
 }
-console.log(`\n${pass} identical, ${fail} different`);
+console.log(`\n${pass} identical, ${changed} changed on purpose, ${fail} different`);
 process.exit(fail ? 1 : 0);

@@ -1244,7 +1244,7 @@
     const d = types[id];
     switch (d.k) {
       case "int": return String(v);
-      case "real": return fmtDouble(v);
+      case "real": return fmtDouble(num(v));
       case "bool": return v ? "ya" : "nai";
       case "text": return nested ? quote(v) : v;
       case "list": return "[" + v.map(x => fmtV(types, d.elem, x, true)).join(", ") + "]";
@@ -1284,14 +1284,24 @@
 
   const WS = /^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g;
   const rt = (kind, msg) => new RuntimeError(kind, msg, undefined);
-  const overflow = () => rt("OverflowError", "the result doesn't fit in a tal (from -2147483648 to 2147483647)");
-  const chkI = r => { if (r > 2147483647 || r < -2147483648) throw overflow(); return r; };
+  const overflow = () => rt("OverflowError", "the result doesn't fit in a tal (from -9223372036854775808 to 9223372036854775807)");
+  // tal is 64-bit: a plain number while it is a safe integer, a BigInt beyond that
+  const I_MIN = -(2n ** 63n), I_MAX = 2n ** 63n - 1n;
+  const canon = b => (b >= -9007199254740991n && b <= 9007199254740991n ? Number(b) : b);
+  const big = x => (typeof x === "bigint" ? x : BigInt(x));
+  const chk64 = b => { if (b > I_MAX || b < I_MIN) throw overflow(); return canon(b); };
+  const addI = (a, b) => { if (typeof a === "number" && typeof b === "number") { const r = a + b; if (Number.isSafeInteger(r)) return r; } return chk64(big(a) + big(b)); };
+  const subI = (a, b) => { if (typeof a === "number" && typeof b === "number") { const r = a - b; if (Number.isSafeInteger(r)) return r; } return chk64(big(a) - big(b)); };
+  const mulI = (a, b) => { if (typeof a === "number" && typeof b === "number") { const r = a * b; if (Number.isSafeInteger(r)) return r + 0; } return chk64(big(a) * big(b)); };
+  const num = x => (typeof x === "bigint" ? Number(x) : x);
+  const chkI = r => r;
   const roundAway = x => (x < 0 ? -Math.round(-x) : Math.round(x));
   function textToInt(o) {
     if (!/^[ \t\n\v\f\r]*[+-]?[0-9]+[ \t\n\v\f\r]*$/.test(o)) throw rt("ParseError", `${quote(o).slice(0, 220)} isn't a whole number`);
-    const n = Number(o.replace(WS, ""));
-    if (n > 2147483647 || n < -2147483648) throw rt("OverflowError", `${o.replace(WS, "").slice(0, 200)} doesn't fit in a tal`);
-    return n | 0;
+    const t = o.replace(WS, "");
+    const b = t.replace(/^[+-]?0*/, "").length > 20 ? I_MAX + 1n : BigInt(t);
+    if (b > I_MAX || b < I_MIN) throw rt("OverflowError", `${t.slice(0, 200)} doesn't fit in a tal`);
+    return canon(b);
   }
   function textToReal(o) {
     const s = o.replace(WS, "");
@@ -1304,13 +1314,13 @@
   // ---- built-in operations, called by CALLB with (args, element type, vm)
   const BUILTINS = {
     "io.input": (a, t, vm) => vm.input,
-    "math.sqrt": a => Math.sqrt(a[0]),
-    "math.floor": a => Math.floor(a[0]),
-    "math.ceil": a => Math.ceil(a[0]),
-    "math.round": a => roundAway(a[0]),
-    "math.pow": a => Math.pow(a[0], a[1]),
-    "math.absi": a => { if (a[0] === -2147483648) throw overflow(); return Math.abs(a[0]); },
-    "math.absr": a => Math.abs(a[0]),
+    "math.sqrt": a => Math.sqrt(num(a[0])),
+    "math.floor": a => Math.floor(num(a[0])),
+    "math.ceil": a => Math.ceil(num(a[0])),
+    "math.round": a => roundAway(num(a[0])),
+    "math.pow": a => Math.pow(num(a[0]), num(a[1])),
+    "math.absi": a => (a[0] < 0 ? subI(0, a[0]) : a[0]),
+    "math.absr": a => Math.abs(num(a[0])),
     "math.maxi": a => (a[0] > a[1] ? a[0] : a[1]),
     "math.mini": a => (a[0] < a[1] ? a[0] : a[1]),
     "math.maxr": a => (Number.isNaN(a[0]) || Number.isNaN(a[1]) ? NaN : a[0] > a[1] ? a[0] : a[1]),
@@ -1345,8 +1355,8 @@
     "l.clear": a => { a[0].length = 0; },
     "l.reversed": (a, t, vm) => a[0].map(x => copyV(vm.types, t, x)).reverse(),
     "l.sorted": a => a[0].slice().sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)),
-    "l.sumi": a => { let s = 0; for (const x of a[0]) s = chkI(s + x); return s; },
-    "l.sumr": a => { let s = 0; for (const x of a[0]) s += x; return s; },
+    "l.sumi": a => { let s = 0; for (const x of a[0]) s = addI(s, x); return s; },
+    "l.sumr": a => { let s = 0; for (const x of a[0]) s += num(x); return s; },
     "l.min": a => {
       if (!a[0].length) throw rt("EmptyListError", "can't take the min of an empty list");
       let m = a[0][0];
@@ -1904,34 +1914,33 @@
               if (d.k === "list" && needsCopy(types, d.elem)) r = r.map(x => copyV(types, d.elem, x));
               stack.push(r); pc += 3; break;
             }
-            case ADDI: { const b = stack.pop(), a = stack.pop(), r = a + b; if (r > 2147483647 || r < -2147483648) throw overflow(); stack.push(r); pc += 1; break; }
-            case SUBI: { const b = stack.pop(), a = stack.pop(), r = a - b; if (r > 2147483647 || r < -2147483648) throw overflow(); stack.push(r); pc += 1; break; }
-            case MULI: { const b = stack.pop(), a = stack.pop(), r = a * b; if (r > 2147483647 || r < -2147483648) throw overflow(); stack.push(r | 0); pc += 1; break; }
+            case ADDI: { const b = stack.pop(); stack.push(addI(stack.pop(), b)); pc += 1; break; }
+            case SUBI: { const b = stack.pop(); stack.push(subI(stack.pop(), b)); pc += 1; break; }
+            case MULI: { const b = stack.pop(); stack.push(mulI(stack.pop(), b)); pc += 1; break; }
             case DIVI: {
               const b = stack.pop(), a = stack.pop();
               if (b === 0) bad("DivideByZeroError", "division by zero");
-              if (a === -2147483648 && b === -1) throw overflow();
-              stack.push(Math.trunc(a / b) | 0); pc += 1; break;
+              stack.push(chk64(big(a) / big(b))); pc += 1; break;
             }
             case MODI: {
               const b = stack.pop(), a = stack.pop();
               if (b === 0) bad("DivideByZeroError", "division by zero");
-              stack.push((a % b) | 0); pc += 1; break;
+              stack.push(canon(big(a) % big(b))); pc += 1; break;
             }
-            case NEGI: { const a = stack.pop(); if (a === -2147483648) throw overflow(); stack.push(-a | 0); pc += 1; break; }
-            case ADDR: { const b = stack.pop(); stack.push(stack.pop() + b); pc += 1; break; }
-            case SUBR: { const b = stack.pop(); stack.push(stack.pop() - b); pc += 1; break; }
-            case MULR: { const b = stack.pop(); stack.push(stack.pop() * b); pc += 1; break; }
-            case DIVR: { const b = stack.pop(); stack.push(stack.pop() / b); pc += 1; break; }
-            case MODR: { const b = stack.pop(); stack.push(stack.pop() % b); pc += 1; break; }
-            case NEGR: stack.push(-stack.pop()); pc += 1; break;
+            case NEGI: stack.push(subI(0, stack.pop())); pc += 1; break;
+            case ADDR: { const b = num(stack.pop()); stack.push(num(stack.pop()) + b); pc += 1; break; }
+            case SUBR: { const b = num(stack.pop()); stack.push(num(stack.pop()) - b); pc += 1; break; }
+            case MULR: { const b = num(stack.pop()); stack.push(num(stack.pop()) * b); pc += 1; break; }
+            case DIVR: { const b = num(stack.pop()); stack.push(num(stack.pop()) / b); pc += 1; break; }
+            case MODR: { const b = num(stack.pop()); stack.push(num(stack.pop()) % b); pc += 1; break; }
+            case NEGR: stack.push(-num(stack.pop())); pc += 1; break;
             case CONCAT: { const b = stack.pop(); stack.push(stack.pop() + b); pc += 1; break; }
             case LT: { const b = stack.pop(); stack.push(stack.pop() < b); pc += 1; break; }
             case LE: { const b = stack.pop(); stack.push(stack.pop() <= b); pc += 1; break; }
             case GT: { const b = stack.pop(); stack.push(stack.pop() > b); pc += 1; break; }
             case GE: { const b = stack.pop(); stack.push(stack.pop() >= b); pc += 1; break; }
-            case EQ: { const b = stack.pop(); stack.push(stack.pop() === b); pc += 1; break; }
-            case NE: { const b = stack.pop(); stack.push(stack.pop() !== b); pc += 1; break; }
+            case EQ: { const b = stack.pop(); stack.push(stack.pop() == b); pc += 1; break; }
+            case NE: { const b = stack.pop(); stack.push(stack.pop() != b); pc += 1; break; }
             case EQD: { const b = stack.pop(); stack.push(eqV(types, code[pc + 1], stack.pop(), b)); pc += 2; break; }
             case NED: { const b = stack.pop(); stack.push(!eqV(types, code[pc + 1], stack.pop(), b)); pc += 2; break; }
             case NOT: stack.push(!stack.pop()); pc += 1; break;
@@ -1989,8 +1998,9 @@
             case WRITE: out(stack.pop()); pc += 1; break;
             case TOINT: {
               const x = stack.pop();
-              if (Number.isNaN(x) || x <= -2147483649 || x >= 2147483648) bad("OverflowError", `${fmtDouble(x)} doesn't fit in a tal`);
-              stack.push(Math.trunc(x) | 0); pc += 1; break;
+              if (typeof x === "bigint") { stack.push(x); pc += 1; break; }
+              if (!(x >= -9223372036854775808 && x < 9223372036854775808)) bad("OverflowError", `${fmtDouble(x)} doesn't fit in a tal`);
+              stack.push(canon(BigInt(Math.trunc(x)))); pc += 1; break;
             }
             case PARSEI: stack.push(textToInt(stack.pop())); pc += 1; break;
             case PARSER: stack.push(textToReal(stack.pop())); pc += 1; break;

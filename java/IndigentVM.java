@@ -49,7 +49,7 @@ public final class IndigentVM {
   static final class Clo { final int fi; final Object[] caps; Clo(int fi, Object[] caps) { this.fi = fi; this.caps = caps; } }
   static final class Fn { String name, shortName, kind; int params, slots, ret; int[] code, lines, ptypes; String[] names; }
   static final class Seed { List<String> needs; TypeD[] types; Object[] consts; Fn[] fns; }
-  static final int SEED_VERSION = 4, MAX_DEPTH = 10000;
+  static final int SEED_VERSION = 5, MAX_DEPTH = 10000;
   // Everything a program can do outside its own memory is an ability it must list in its seed and the
   // host must grant. Nothing is granted by default, and a seed naming an ability this VM doesn't know
   // is refused, so new abilities can be added later without old VMs granting them by accident.
@@ -65,16 +65,16 @@ public final class IndigentVM {
     "CONCAT", "LT", "LE", "GT", "GE", "EQ", "NE", "EQD", "NED", "NOT", "JMP", "JF", "JT", "JFK", "JTK",
     "CALL", "RET", "RETV", "CALLB", "STR", "STRN", "LIST", "MAKE", "COPY", "SETALL", "FILL",
     "SAY", "WRITE", "TOINT", "PARSEI", "PARSER", "FAIL", "STEPCHK", "RANGETEST",
-    "KNEW", "KGET", "KSET", "KHAS", "KDEL", "KKEYS", "KVALS", "KGETOR", "KCLEAR", "CLOS", "CALLV" };
+    "KNEW", "KGET", "KSET", "KHAS", "KDEL", "KKEYS", "KVALS", "KGETOR", "KCLEAR", "CLOS", "CALLV", "TOREAL", "WIDEN" };
   static final int[] ARITY = { 0, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
     0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 2, 0, 0, 3, 1, 1, 2, 2, 1, 0, 1, 0, 0, 0, 0, 0, 2, 0, 4,
-    2, 0, 0, 0, 0, 1, 1, 0, 0, 2, 1 };
+    2, 0, 0, 0, 0, 1, 1, 0, 0, 2, 1, 0, 0 };
   static final int HALT = 0, CONST = 1, INT = 2, POP = 3, DUP = 4, DUP2 = 5, LOAD = 6, STORE = 7, GETF = 8, SETF = 9, GETI = 10, SETI = 11,
     LEN = 12, SLICE = 13, ADDI = 14, SUBI = 15, MULI = 16, DIVI = 17, MODI = 18, NEGI = 19, ADDR = 20, SUBR = 21, MULR = 22, DIVR = 23,
     MODR = 24, NEGR = 25, CONCAT = 26, LT = 27, LE = 28, GT = 29, GE = 30, EQ = 31, NE = 32, EQD = 33, NED = 34, NOT = 35, JMP = 36,
     JF = 37, JT = 38, JFK = 39, JTK = 40, CALL = 41, RET = 42, RETV = 43, CALLB = 44, STR = 45, STRN = 46, LIST = 47, MAKE = 48,
     COPY = 49, SETALL = 50, FILL = 51, SAY = 52, WRITE = 53, TOINT = 54, PARSEI = 55, PARSER = 56, FAIL = 57, STEPCHK = 58, RANGETEST = 59,
-    KNEW = 60, KGET = 61, KSET = 62, KHAS = 63, KDEL = 64, KKEYS = 65, KVALS = 66, KGETOR = 67, KCLEAR = 68, CLOS = 69, CALLV = 70;
+    KNEW = 60, KGET = 61, KSET = 62, KHAS = 63, KDEL = 64, KKEYS = 65, KVALS = 66, KGETOR = 67, KCLEAR = 68, CLOS = 69, CALLV = 70, TOREAL = 71, WIDEN = 72;
   static final String[] BUILTINS = { "io.input", "math.sqrt", "math.floor", "math.ceil", "math.round", "math.pow", "math.absi", "math.absr",
     "math.maxi", "math.mini", "math.maxr", "math.minr", "s.upper", "s.lower", "s.trim", "s.has", "s.starts", "s.ends", "s.find", "s.replace",
     "s.repeat", "s.split", "l.has", "l.find", "l.join", "l.add", "l.insert", "l.remove", "l.pop", "l.clear", "l.reversed", "l.sorted",
@@ -351,7 +351,13 @@ public final class IndigentVM {
       if (c instanceof Double && !((Double) c).isInfinite() && !((Double) c).isNaN()) CR[i] = "R";
       else if (c instanceof String) CR[i] = "T";
       else if (c instanceof Boolean) CR[i] = "B";
-      else throw broken("constant " + i + " isn't a number, text or ya/nai");
+      else if (c instanceof Map && ((Map<String, Object>) c).size() == 1 && ((Map<String, Object>) c).get("tal") instanceof String
+        && ((String) ((Map<String, Object>) c).get("tal")).matches("-?(0|[1-9][0-9]{0,18})")
+        && new java.math.BigInteger((String) ((Map<String, Object>) c).get("tal")).bitLength() <= 63) {
+        // a tal too big for an instruction is written {"tal":"digits"}
+        CR[i] = "I"; c = Long.parseLong((String) ((Map<String, Object>) c).get("tal"));
+      }
+      else throw broken("constant " + i + " isn't a number, text, tal or ya/nai");
       consts[i] = c;
     }
 
@@ -614,6 +620,7 @@ public final class IndigentVM {
         case FILL: { String r = REP[typ(a, types, w)]; if ("N".equals(r)) throw broken(w + "can't fill with nothing"); want(st, r, w); want(st, "I", w); push(st, "L(" + r + ")", w); break; }
         case SAY: case WRITE: if (!needs.contains("output")) throw broken(w + "it writes output but doesn't list output in needs"); want(st, "T", w); break;
         case TOINT: num(st, w); push(st, "I", w); break;
+        case TOREAL: case WIDEN: want(st, "I", w); push(st, "R", w); break;
         case PARSEI: want(st, "T", w); push(st, "I", w); break;
         case PARSER: want(st, "T", w); push(st, "R", w); break;
         case FAIL: if (a < 0 || a >= consts.length || !"T".equals(CR[a])) throw broken(w + "FAIL needs a kind written as text"); want(st, "T", w); falls = false; break;
@@ -779,8 +786,8 @@ public final class IndigentVM {
     if (depth > MAX_NEST) throw tooDeep();
     TypeD d = types[id];
     switch (d.k) {
-      case "int": return d.unit == null ? Long.toString((long) (double) (Double) v) : Long.toString((long) (double) (Double) v) + " " + d.unit;
-      case "real": return d.unit == null ? fmtDouble((Double) v) : fmtDouble((Double) v) + " " + d.unit;
+      case "int": return d.unit == null ? Long.toString((Long) v) : Long.toString((Long) v) + " " + d.unit;
+      case "real": return d.unit == null ? fmtDouble(toR(v)) : fmtDouble(toR(v)) + " " + d.unit;
       case "bool": return (Boolean) v ? "ya" : "nai";
       case "text": return nested ? quote((String) v) : (String) v;
       case "list": {
@@ -878,6 +885,7 @@ public final class IndigentVM {
       for (Map.Entry<Object, Object> e : x.entrySet()) if (!y.containsKey(e.getKey()) || !eqV(types, d.val, e.getValue(), y.get(e.getKey()), depth + 1)) return false;
       return true;
     }
+    if ("int".equals(d.k) || "real".equals(d.k)) return ncmp(a, b) == 0;
     return same(a, b);
   }
   // how many items v holds, counting nested lists and kels, stopping once past cap
@@ -891,14 +899,46 @@ public final class IndigentVM {
     return 1;
   }
   static boolean same(Object a, Object b) {
-    if (a instanceof Double) return (double) (Double) a == (double) (Double) b;
+    if (a instanceof Number) return ncmp(a, b) == 0;
     return a.equals(b);
   }
+  // ---- numbers: a tal is a Long, a dek a Double; a dek place may also hold a tal
+  static final double TWO63 = 9.223372036854775808E18;
+  // a tal used as a dek must be exactly a dek; tu dek rounds on purpose
+  static double toR(Object x) {
+    if (x instanceof Double) return (Double) x;
+    long l = (Long) x;
+    double d = (double) l;
+    if (d == TWO63 || (long) d != l) throw rt("PrecisionError", l + " can't be a dek exactly — write tu dek to round it on purpose");
+    return d;
+  }
+  // compares two numbers exactly: -1, 0, 1, or 2 when one is nan
+  static int ncmp(Object a, Object b) {
+    if (a instanceof Long && b instanceof Long) return Long.compare((Long) a, (Long) b);
+    if (a instanceof Double && b instanceof Double) {
+      double x = (Double) a, y = (Double) b;
+      return Double.isNaN(x) || Double.isNaN(y) ? 2 : x < y ? -1 : x > y ? 1 : 0;
+    }
+    if (a instanceof Long) return cmpLD((Long) a, (Double) b);
+    int r = cmpLD((Long) b, (Double) a);
+    return r == 2 ? 2 : -r;
+  }
+  static int cmpLD(long l, double d) {
+    if (Double.isNaN(d)) return 2;
+    if (d >= TWO63) return -1;
+    if (d < -TWO63) return 1;
+    long t = (long) d;
+    if (l != t) return l < t ? -1 : 1;
+    double frac = d - (double) t;
+    return frac > 0 ? -1 : frac < 0 ? 1 : 0;
+  }
+  static long addI(long a, long b) { long r = a + b; if (((a ^ r) & (b ^ r)) < 0) throw overflow(); return r; }
+  static long subI(long a, long b) { long r = a - b; if (((a ^ b) & (a ^ r)) < 0) throw overflow(); return r; }
+  static long mulI(long a, long b) { try { return Math.multiplyExact(a, b); } catch (ArithmeticException e) { throw overflow(); } }
 
   // ===================================================================== runtime helpers
   static IndigentError rt(String kind, String msg) { return new IndigentError(kind, msg); }
-  static IndigentError overflow() { return rt("OverflowError", "the result doesn't fit in a tal (from -2147483648 to 2147483647)"); }
-  static double chkI(double r) { if (r > 2147483647.0 || r < -2147483648.0) throw overflow(); return r; }
+  static IndigentError overflow() { return rt("OverflowError", "the result doesn't fit in a tal (from -9223372036854775808 to 9223372036854775807)"); }
   static boolean ws(char c) { return c == ' ' || c == '\t' || c == '\n' || c == 0x0B || c == '\f' || c == '\r'; }
   static String trimWs(String s) {
     int a = 0, b = s.length();
@@ -916,12 +956,12 @@ public final class IndigentVM {
     while (i < n && ws(s.charAt(i))) i++;
     return i == n;
   }
-  static double textToInt(String o) {
+  static long textToInt(String o) {
     if (!wholeNumberText(o)) throw rt("ParseError", cut(quote(o), 220) + " isn't a whole number");
     String t = trimWs(o);
-    double v = Double.parseDouble(t);
-    if (v > 2147483647.0 || v < -2147483648.0) throw rt("OverflowError", cut(t, 200) + " doesn't fit in a tal");
-    return (double) (int) v;
+    java.math.BigInteger v = new java.math.BigInteger(t.startsWith("+") ? t.substring(1) : t);
+    if (v.bitLength() > 63) throw rt("OverflowError", cut(t, 200) + " doesn't fit in a tal");
+    return v.longValue();
   }
   static double textToReal(String o) {
     String s = trimWs(o);
@@ -963,20 +1003,20 @@ public final class IndigentVM {
   static String what(Object o) { return o instanceof String ? "text" : "list"; }
   static int size(Object o) { return o instanceof String ? ((String) o).length() : o instanceof Map ? ((Map<?, ?>) o).size() : ((List<?>) o).size(); }
   // kor keys: a tal is kept as a plain whole number, so 0 and -0 are one key
-  static Object key(Object k) { return k instanceof Double && (Double) k == 0 ? (Object) 0.0 : k; }
+  static Object key(Object k) { return k; }
   static String keyText(Object k) {
     if (k instanceof String) { String s = (String) k; return quote(s.length() > 200 ? s.substring(0, 200) + "…" : s); }
     if (k instanceof Boolean) return (Boolean) k ? "ya" : "nai";
-    return n((Double) k);
+    return Long.toString((Long) k);
   }
   static IndigentError noKey(Object k) { return rt("KeyError", "the kor has no key " + keyText(k)); }
   static int cmp(Object a, Object b) {
-    if (a instanceof Double) { double x = (Double) a, y = (Double) b; return x < y ? -1 : x > y ? 1 : 0; }
+    if (a instanceof Number) { int r = ncmp(a, b); return r == 2 ? 0 : r; }
     int c = ((String) a).compareTo((String) b);
     return c < 0 ? -1 : c > 0 ? 1 : 0;
   }
   static boolean less(Object a, Object b) {
-    if (a instanceof Double) return (Double) a < (Double) b;
+    if (a instanceof Number) return ncmp(a, b) == -1;
     return ((String) a).compareTo((String) b) < 0;
   }
 
@@ -1000,24 +1040,24 @@ public final class IndigentVM {
     TypeD[] types = seed.types;
     switch (id) {
       case 0: return input;
-      case 1: return Math.sqrt((Double) a[0]);
-      case 2: return Math.floor((Double) a[0]);
-      case 3: return Math.ceil((Double) a[0]);
-      case 4: return roundAway((Double) a[0]);
-      case 5: return StrictMath.pow((Double) a[0], (Double) a[1]);
-      case 6: { double x = (Double) a[0]; if (x == -2147483648.0) throw overflow(); return Math.abs(x); }
-      case 7: return Math.abs((Double) a[0]);
-      case 8: { double x = (Double) a[0], y = (Double) a[1]; return x > y ? x : y; }
-      case 9: { double x = (Double) a[0], y = (Double) a[1]; return x < y ? x : y; }
-      case 10: { double x = (Double) a[0], y = (Double) a[1]; return Double.isNaN(x) || Double.isNaN(y) ? Double.NaN : x > y ? x : y; }
-      case 11: { double x = (Double) a[0], y = (Double) a[1]; return Double.isNaN(x) || Double.isNaN(y) ? Double.NaN : x < y ? x : y; }
+      case 1: return Math.sqrt(toR(a[0]));
+      case 2: return Math.floor(toR(a[0]));
+      case 3: return Math.ceil(toR(a[0]));
+      case 4: return roundAway(toR(a[0]));
+      case 5: return StrictMath.pow(toR(a[0]), toR(a[1]));
+      case 6: { long x = (Long) a[0]; return x < 0 ? subI(0, x) : x; }
+      case 7: return Math.abs(toR(a[0]));
+      case 8: { long x = (Long) a[0], y = (Long) a[1]; return x > y ? x : y; }
+      case 9: { long x = (Long) a[0], y = (Long) a[1]; return x < y ? x : y; }
+      case 10: { double x = toR(a[0]), y = toR(a[1]); return Double.isNaN(x) || Double.isNaN(y) ? Double.NaN : x > y ? x : y; }
+      case 11: { double x = toR(a[0]), y = toR(a[1]); return Double.isNaN(x) || Double.isNaN(y) ? Double.NaN : x < y ? x : y; }
       case 12: return upper((String) a[0]);
       case 13: return lower((String) a[0]);
       case 14: return trimWs((String) a[0]);
       case 15: return ((String) a[0]).contains((String) a[1]);
       case 16: return ((String) a[0]).startsWith((String) a[1]);
       case 17: return ((String) a[0]).endsWith((String) a[1]);
-      case 18: return (double) ((String) a[0]).indexOf((String) a[1]);
+      case 18: return (long) ((String) a[0]).indexOf((String) a[1]);
       case 19: {
         String s = (String) a[0], from = (String) a[1], to = (String) a[2];
         if (from.isEmpty()) throw rt("ArgumentError", "can't replace empty text");
@@ -1029,10 +1069,11 @@ public final class IndigentVM {
         return s.replace(from, to);
       }
       case 20: {
-        double k = (Double) a[1];
+        long k = (Long) a[1];
         String s = (String) a[0];
-        if (k < 0) throw rt("ArgumentError", "can't repeat text " + n(k) + " times");
-        if (s.length() * k > MAX_TEXT) throw rt("OutOfMemoryError", "this text would be too long");
+        if (k < 0) throw rt("ArgumentError", "can't repeat text " + k + " times");
+        if (s.isEmpty()) return "";
+        if (k > MAX_TEXT || s.length() * k > MAX_TEXT) throw rt("OutOfMemoryError", "this text would be too long");
         spend((long) (s.length() * k));
         return s.repeat((int) k);
       }
@@ -1040,8 +1081,8 @@ public final class IndigentVM {
       case 22: { for (Object x : (List<Object>) a[0]) if (eqV(types, t, x, a[1])) return true; return false; }
       case 23: {
         List<Object> xs = (List<Object>) a[0];
-        for (int i = 0; i < xs.size(); i++) if (eqV(types, t, xs.get(i), a[1])) return (double) i;
-        return -1.0;
+        for (int i = 0; i < xs.size(); i++) if (eqV(types, t, xs.get(i), a[1])) return (long) i;
+        return -1L;
       }
       case 24: {
         StringBuilder b = new StringBuilder();
@@ -1061,16 +1102,16 @@ public final class IndigentVM {
       case 25: { List<Object> xs = (List<Object>) a[0]; if (xs.size() >= MAX_LIST) throw listFull(); xs.add(a[1]); return null; }
       case 26: {
         List<Object> xs = (List<Object>) a[0];
-        double at = (Double) a[1];
-        if (at < 0 || at > xs.size()) throw rt("IndexError", "can't insert at " + n(at) + " in a list of size " + xs.size());
+        long at = (Long) a[1];
+        if (at < 0 || at > xs.size()) throw rt("IndexError", "can't insert at " + at + " in a list of size " + xs.size());
         if (xs.size() >= MAX_LIST) throw listFull();
         xs.add((int) at, a[2]);
         return null;
       }
       case 27: {
         List<Object> xs = (List<Object>) a[0];
-        double at = (Double) a[1];
-        if (at < 0 || at >= xs.size()) throw rt("IndexError", "index " + n(at) + " is outside the list (size " + xs.size() + ")");
+        long at = (Long) a[1];
+        if (at < 0 || at >= xs.size()) throw rt("IndexError", "index " + at + " is outside the list (size " + xs.size() + ")");
         xs.remove((int) at);
         return null;
       }
@@ -1088,13 +1129,17 @@ public final class IndigentVM {
         return r;
       }
       case 31: { spend(((List<Object>) a[0]).size()); List<Object> r = new ArrayList<>((List<Object>) a[0]); r.sort(IndigentVM::cmp); return r; }
-      case 32: { double s = 0; for (Object x : (List<Object>) a[0]) s = chkI(s + (Double) x); return s; }
-      case 33: { double s = 0; for (Object x : (List<Object>) a[0]) s += (Double) x; return s; }
+      case 32: { long s = 0; for (Object x : (List<Object>) a[0]) s = addI(s, (Long) x); return s; }
+      case 33: { double s = 0; for (Object x : (List<Object>) a[0]) s += toR(x); return s; }
       case 34: case 35: {
         List<Object> xs = (List<Object>) a[0];
         if (xs.isEmpty()) throw rt("EmptyListError", "can't take the " + (id == 34 ? "min" : "max") + " of an empty list");
-        double m = (Double) xs.get(0);
-        for (Object o : xs) { double x = (Double) o; if (Double.isNaN(x)) return Double.NaN; if (id == 35 ? x > m : x < m) m = x; }
+        Object m = xs.get(0);
+        for (Object o : xs) {
+          if (o instanceof Double && Double.isNaN((Double) o)) return Double.NaN;
+          int c = ncmp(o, m);
+          if (id == 35 ? c == 1 : c == -1) m = o;
+        }
         return m;
       }
     }
@@ -1125,7 +1170,7 @@ public final class IndigentVM {
         switch (code[pc]) {
           case HALT: return;
           case CONST: st[sp++] = consts[code[pc + 1]]; pc += 2; break;
-          case INT: st[sp++] = (double) code[pc + 1]; pc += 2; break;
+          case INT: st[sp++] = (long) code[pc + 1]; pc += 2; break;
           case POP: sp--; pc += 1; break;
           case DUP: st[sp] = st[sp - 1]; sp++; pc += 1; break;
           case DUP2: st[sp] = st[sp - 2]; st[sp + 1] = st[sp - 1]; sp += 2; pc += 1; break;
@@ -1134,31 +1179,35 @@ public final class IndigentVM {
           case GETF: st[sp - 1] = ((Object[]) st[sp - 1])[code[pc + 1]]; pc += 2; break;
           case SETF: { Object v = st[--sp]; ((Object[]) st[--sp])[code[pc + 1]] = v; pc += 2; break; }
           case GETI: {
-            double i0 = (Double) st[--sp];
+            long i0 = (Long) st[--sp];
             Object o = st[--sp];
             int len = size(o);
-            double i = i0 < 0 ? i0 + len : i0;
-            if (i < 0 || i >= len) throw rt("IndexError", "index " + n(i0) + " is outside the " + what(o) + " (size " + len + ")");
+            long i = i0 < 0 ? i0 + len : i0;
+            if (i < 0 || i >= len) throw rt("IndexError", "index " + i0 + " is outside the " + what(o) + " (size " + len + ")");
             st[sp++] = o instanceof String ? String.valueOf(((String) o).charAt((int) i)) : ((List<Object>) o).get((int) i);
             pc += 1; break;
           }
           case SETI: {
             Object v = st[--sp];
-            double i0 = (Double) st[--sp];
+            long i0 = (Long) st[--sp];
             List<Object> o = (List<Object>) st[--sp];
-            double i = i0 < 0 ? i0 + o.size() : i0;
-            if (i < 0 || i >= o.size()) throw rt("IndexError", "index " + n(i0) + " is outside the list (size " + o.size() + ")");
+            long i = i0 < 0 ? i0 + o.size() : i0;
+            if (i < 0 || i >= o.size()) throw rt("IndexError", "index " + i0 + " is outside the list (size " + o.size() + ")");
             o.set((int) i, v);
             pc += 1; break;
           }
-          case LEN: st[sp - 1] = (double) size(st[sp - 1]); pc += 1; break;
+          case LEN: st[sp - 1] = (long) size(st[sp - 1]); pc += 1; break;
           case SLICE: {
-            double b = (Double) st[--sp], a = (Double) st[--sp];
+            long b0 = (Long) st[--sp], a = (Long) st[--sp];
             Object o = st[--sp];
-            double end = code[pc + 1] != 0 ? b + 1 : b;
+            boolean incl = code[pc + 1] != 0;
             int len = size(o);
-            if (a < 0 || end > len || a > end) throw rt("IndexError", "slice " + n(a) + "..<" + n(end) + " is outside the " + what(o) + " (size " + len + ")");
-            spend((long) (end - a));
+            if (a < 0 || (incl ? b0 >= len : b0 > len) || (incl ? a - 1 > b0 : a > b0)) {
+              String endText = incl ? java.math.BigInteger.valueOf(b0).add(java.math.BigInteger.ONE).toString() : Long.toString(b0);
+              throw rt("IndexError", "slice " + a + "..<" + endText + " is outside the " + what(o) + " (size " + len + ")");
+            }
+            long end = incl ? b0 + 1 : b0;
+            spend(end - a);
             if (o instanceof String) st[sp++] = ((String) o).substring((int) a, (int) end);
             else {
               TypeD d = types[code[pc + 2]];
@@ -1168,27 +1217,27 @@ public final class IndigentVM {
             }
             pc += 3; break;
           }
-          case ADDI: { double b = (Double) st[--sp]; st[sp - 1] = chkI((Double) st[sp - 1] + b); pc += 1; break; }
-          case SUBI: { double b = (Double) st[--sp]; st[sp - 1] = chkI((Double) st[sp - 1] - b); pc += 1; break; }
-          case MULI: { double b = (Double) st[--sp]; st[sp - 1] = (double) (int) chkI((Double) st[sp - 1] * b); pc += 1; break; }
+          case ADDI: { long b = (Long) st[--sp]; st[sp - 1] = addI((Long) st[sp - 1], b); pc += 1; break; }
+          case SUBI: { long b = (Long) st[--sp]; st[sp - 1] = subI((Long) st[sp - 1], b); pc += 1; break; }
+          case MULI: { long b = (Long) st[--sp]; st[sp - 1] = mulI((Long) st[sp - 1], b); pc += 1; break; }
           case DIVI: {
-            double b = (Double) st[--sp], a = (Double) st[sp - 1];
+            long b = (Long) st[--sp], a = (Long) st[sp - 1];
             if (b == 0) throw rt("DivideByZeroError", "division by zero");
-            if (a == -2147483648.0 && b == -1) throw overflow();
-            st[sp - 1] = (double) (int) (a / b); pc += 1; break;
+            if (a == Long.MIN_VALUE && b == -1) throw overflow();
+            st[sp - 1] = a / b; pc += 1; break;
           }
           case MODI: {
-            double b = (Double) st[--sp], a = (Double) st[sp - 1];
+            long b = (Long) st[--sp], a = (Long) st[sp - 1];
             if (b == 0) throw rt("DivideByZeroError", "division by zero");
-            st[sp - 1] = (double) (int) (a % b); pc += 1; break;
+            st[sp - 1] = a % b; pc += 1; break;
           }
-          case NEGI: { double a = (Double) st[sp - 1]; if (a == -2147483648.0) throw overflow(); st[sp - 1] = (double) (int) -a; pc += 1; break; }
-          case ADDR: { double b = (Double) st[--sp]; st[sp - 1] = (Double) st[sp - 1] + b; pc += 1; break; }
-          case SUBR: { double b = (Double) st[--sp]; st[sp - 1] = (Double) st[sp - 1] - b; pc += 1; break; }
-          case MULR: { double b = (Double) st[--sp]; st[sp - 1] = (Double) st[sp - 1] * b; pc += 1; break; }
-          case DIVR: { double b = (Double) st[--sp]; st[sp - 1] = (Double) st[sp - 1] / b; pc += 1; break; }
-          case MODR: { double b = (Double) st[--sp]; st[sp - 1] = (Double) st[sp - 1] % b; pc += 1; break; }
-          case NEGR: st[sp - 1] = -(Double) st[sp - 1]; pc += 1; break;
+          case NEGI: st[sp - 1] = subI(0, (Long) st[sp - 1]); pc += 1; break;
+          case ADDR: { double b = toR(st[--sp]); st[sp - 1] = toR(st[sp - 1]) + b; pc += 1; break; }
+          case SUBR: { double b = toR(st[--sp]); st[sp - 1] = toR(st[sp - 1]) - b; pc += 1; break; }
+          case MULR: { double b = toR(st[--sp]); st[sp - 1] = toR(st[sp - 1]) * b; pc += 1; break; }
+          case DIVR: { double b = toR(st[--sp]); st[sp - 1] = toR(st[sp - 1]) / b; pc += 1; break; }
+          case MODR: { double b = toR(st[--sp]); st[sp - 1] = toR(st[sp - 1]) % b; pc += 1; break; }
+          case NEGR: st[sp - 1] = -toR(st[sp - 1]); pc += 1; break;
           case CONCAT: {
             String b = (String) st[--sp], a = (String) st[sp - 1];
             long size = (long) a.length() + b.length();
@@ -1265,8 +1314,8 @@ public final class IndigentVM {
           case SETALL: { Object[] v = (Object[]) st[--sp], o = (Object[]) st[--sp]; System.arraycopy(v, 0, o, 0, v.length); pc += 1; break; }
           case FILL: {
             Object v = st[--sp];
-            double k = (Double) st[--sp];
-            if (k < 0) throw rt("ArgumentError", "can't fill a list with " + n(k) + " items");
+            long k = (Long) st[--sp];
+            if (k < 0) throw rt("ArgumentError", "can't fill a list with " + k + " items");
             if (k > MAX_LIST) throw rt("OutOfMemoryError", "not enough memory for this list");
             long each = cellsOf(types, code[pc + 1], v, MAX_ALLOC, 0);
             if (k * each > MAX_ALLOC - alloc) throw rt("OutOfMemoryError", "not enough memory for this list");
@@ -1279,10 +1328,13 @@ public final class IndigentVM {
           case SAY: out.accept(st[--sp] + "\n"); pc += 1; break;
           case WRITE: out.accept((String) st[--sp]); pc += 1; break;
           case TOINT: {
+            if (st[sp - 1] instanceof Long) { pc += 1; break; }
             double x = (Double) st[sp - 1];
-            if (Double.isNaN(x) || x <= -2147483649.0 || x >= 2147483648.0) throw rt("OverflowError", fmtDouble(x) + " doesn't fit in a tal");
-            st[sp - 1] = (double) (int) x; pc += 1; break;
+            if (!(x >= -TWO63 && x < TWO63)) throw rt("OverflowError", fmtDouble(x) + " doesn't fit in a tal");
+            st[sp - 1] = (long) x; pc += 1; break;
           }
+          case TOREAL: st[sp - 1] = (double) (long) (Long) st[sp - 1]; pc += 1; break;
+          case WIDEN: st[sp - 1] = toR(st[sp - 1]); pc += 1; break;
           case PARSEI: st[sp - 1] = textToInt((String) st[sp - 1]); pc += 1; break;
           case PARSER: st[sp - 1] = textToReal((String) st[sp - 1]); pc += 1; break;
           case FAIL: {
@@ -1290,9 +1342,9 @@ public final class IndigentVM {
             e.blameCaller = code[pc + 2] != 0;
             throw e;
           }
-          case STEPCHK: if ((Double) st[--sp] == 0) throw rt("ArgumentError", "a range can't step by 0"); pc += 1; break;
+          case STEPCHK: if ((Long) st[--sp] == 0) throw rt("ArgumentError", "a range can't step by 0"); pc += 1; break;
           case RANGETEST: {
-            double i = (Double) locals[code[pc + 1]], h = (Double) locals[code[pc + 2]], s = (Double) locals[code[pc + 3]];
+            long i = (Long) locals[code[pc + 1]], h = (Long) locals[code[pc + 2]], s = (Long) locals[code[pc + 3]];
             boolean incl = code[pc + 4] != 0;
             st[sp++] = s > 0 ? (incl ? i <= h : i < h) : (incl ? i >= h : i > h);
             pc += 5; break;
@@ -1375,7 +1427,7 @@ public final class IndigentVM {
       throw e;
     } finally { this.steps = steps; }
   }
-  static boolean isNaN(Object a, Object b) { return a instanceof Double && (Double.isNaN((Double) a) || Double.isNaN((Double) b)); }
+  static boolean isNaN(Object a, Object b) { return a instanceof Number && ncmp(a, b) == 2; }
 
   // ===================================================================== disassembler
   static String disassemble(Seed seed) {
@@ -1427,13 +1479,13 @@ public final class IndigentVM {
   static String show(Object v) {
     if (v instanceof String) { String s = (String) v; return quote(s.length() > 40 ? s.substring(0, 40) + "…" : s); }
     if (v instanceof Double) return fmtDouble((Double) v);
-    return String.valueOf(v);
+    return String.valueOf(v);   // a Long shows its digits
   }
 
   // ===================================================================== host
   static final Map<String, String> KIND_TEXT = new HashMap<>();
   static {
-    String[][] k = { { "KeyError", "no such key" }, { "IndexError", "out of range" }, { "OverflowError", "too big" }, { "DivideByZeroError", "division by zero" },
+    String[][] k = { { "PrecisionError", "not exact" }, { "KeyError", "no such key" }, { "IndexError", "out of range" }, { "OverflowError", "too big" }, { "DivideByZeroError", "division by zero" },
       { "ParseError", "not a number" }, { "NeedsError", "broken nis" }, { "GivesError", "broken tov" }, { "FailError", "drun" },
       { "CheckError", "failed vok" }, { "StackOverflowError", "too deep" }, { "EmptyListError", "empty list" },
       { "ArgumentError", "bad value" }, { "OutOfMemoryError", "out of memory" }, { "RangeError", "outside its range" }, { "InternalError", "VM fault" }, { "SeedError", "broken seed" }, { "StepLimit", "too many steps" } };
