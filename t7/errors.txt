@@ -1,0 +1,75 @@
+ven m : [->]
+====
+ven m [dek -> tal] : [->]
+====
+ven f : olo(x) : x
+====
+ven a : [1 -> 2, 3]
+====
+ven a : [1, 2 -> 3]
+====
+olo g(a tal : 1, b tal) ru tal
+    tem a + b
+kan g(b: 2, b: 3)
+====
+olo g(a tal, b tal : 2) ru tal
+    tem a + b
+kan g(b: 3)
+====
+ven f : olo(x tal) : x
+kan f = f
+====
+kan 3 ov 4
+====
+olo g(a tal : x) ru tal
+    tem a
+====
+ven xs : [olo(x tal) : x]
+kan xs.kon(xs[0])
+====
+ven m : [1 -> "a"]
+kan m["x"]
+====
+olo g(a tal) ru tal
+    tem a
+kan g(1, 2)
+====
+olo g(a tal, b ser : "z") ru ser
+    tem b
+kan g(1, "y", c: 3)
+====
+olo g(a tal, b tal) ru tal
+    tem a
+kan g(a: 1, 2)
+====
+ven f : olo(x tal) : x
+kan f(x: 1)
+====
+ven f : olo(x tal) : x
+kan f("a")
+====
+ven f : olo(x tal) : x
+kan f(1, 2)
+====
+ven n : 4
+n(2)
+====
+ven m : ["a" -> 1]
+m.zap()
+====
+ven m : ["a" -> 1]
+m.dro("b")
+====
+ven m : ["a" -> 1]
+kan m["b"]
+====
+ven f : olo(x tal) : kan x
+====
+ven xs : [x pas x ov 1 ta 3]
+kan [y pas y ov xs zo y]
+====
+kan Pt(x: 1)
+====
+olo f(a tal) ru tal
+    tem a
+kan f(b: 1)

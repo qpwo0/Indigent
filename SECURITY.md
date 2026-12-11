@@ -53,19 +53,30 @@ Since seed format 2, each function states its parameter and result types and eac
 its item type. Before a seed runs, `verify()` in `indigent.js` and `IndigentVM.java`:
 
 1. checks the structure: every field present with the right kind of value, every size within limits,
-   no type that contains itself, and list nesting no deeper than 64 levels;
+   no type that contains itself, list, kor and function types nested no deeper than 64 levels and
+   no bigger than 16,384 characters when written out, and kor keys that are only tal, vis or ser;
 2. decodes each function, refusing unknown instructions and instructions cut off at the end;
 3. follows every path through every function, tracking what kind of value sits in each stack
-   position and slot (whole number, real number, ya/nai, text, a list of something, a particular kel).
+   position and slot (whole number, real number, ya/nai, text, a list of something, a kor from one
+   kind of key to one kind of value, a function value with its exact parameter and result types, a
+   particular kel).
    It refuses a seed that could:
    - use a value as the wrong kind: text as a number, a number as a list, a list as a kel;
    - read a slot before it has a value, or touch a slot, constant, function, type or field that doesn't exist;
    - jump outside the code or into the middle of an instruction;
    - underflow its stack, let it grow past 4,096 entries, or reach one point with different stack shapes;
-   - call a function or built-in with the wrong number or kinds of values;
+   - call a function, a function value or a built-in with the wrong number or kinds of values;
+   - make a function value from the top level, from a kel's own functions, or from a function that
+     doesn't exist, or keep more values in it than the function takes;
+   - use a key or value of the wrong kind with a kor, or compare function values (they can't be
+     compared, so `=`, `ov`, `kon` and `ken` refuse them);
    - fall off the end of a function, or return the wrong kind of result.
 
-The compiler's own 280 KB seed is verified in about 30 ms. Building the verifier caught one real
+Seed format 4 adds kors, function values and the 11 instructions that use them (`KNEW` to
+`KCLEAR`, `CLOS`, `CALLV`). A function value keeps copies of the values it uses, so it can't reach
+another function's slots; a missing kor key stops the program with `KeyError` in both VMs.
+
+The compiler's own 338 KB seed is verified in about 20 ms. Building the verifier caught one real
 inconsistency in the compiler: loop counters were advanced with real-number addition. They now use
 checked whole-number addition.
 
@@ -74,24 +85,26 @@ checked whole-number addition.
 ```
 node selftest.js            # 62 programs: bootstrap compiler + VM vs the shipped compiler + verifying VM
 node t6test.js              # 30 unit and range cases
-node javatest.js            # 115 cases: the Java and JavaScript VMs give identical results
+node t7test.js              # 31 cases for kors, olo values, gatherings, ov, defaults and named values, on both VMs
+node javatest.js            # 122 cases: the Java and JavaScript VMs give identical results
 node security/ddc.js        # the trusting-trust check
 node security/attack.js 20000            # hostile seeds and programs, then 20,000 corrupted seeds
 DUMP=/tmp/seeds DUMP_ONLY=1 node security/attack.js 1500 && node security/parity.js /tmp/seeds
                             # both VMs give the same result on every hostile and corrupted seed
 node security/compiler-fuzz.js 1000     # hostile and random source code fed to the compiler
 node security/diff-fuzz.js 1500         # random valid programs, run three independent ways
+node security/diff-fuzz.js 1000 23 flex # random programs using the flexible features, on both VMs
 node indigent.js verify program.seed    # verify a seed and show what it may do (also: java IndigentVM verify)
 node indigent.js reproduce program.seed program.ind   # prove a seed is what its source compiles to
 ```
 
 Results when this version was made:
 
-- **Hostile seeds:** all 42 hand-made attacks behave as intended. Every malformed, type-confused or undeclared-ability seed is refused before it runs, and memory bombs, endless loops and self-holding values stop cleanly.
-- **Corrupted seeds:** across 20,000 randomly corrupted seeds there were no host crashes and no VM faults.
-- **Both VMs:** they gave identical results on 1,538 hostile and corrupted format-2 seeds, and on 842 format-3 seeds.
-- **Random programs:** all 1,500 random programs (about 15,000 lines) gave identical output and errors from the bootstrap compiler and VM, the self-hosted compiler on the JavaScript VM, and the same compiler on the Java VM.
-- **Hostile source:** across 1,012 hostile or random sources the compiler never crashed or faulted.
+- **Hostile seeds:** all 63 hand-made attacks behave as intended. Every malformed, type-confused or undeclared-ability seed is refused before it runs, and memory bombs, endless loops and self-holding values stop cleanly. The 21 added for seed format 4 include kors keyed by decimals, kor and function types that contain themselves, a type whose written form doubles 40 times, function values made from the top level, calls of numbers as functions, and compared functions: all refused.
+- **Corrupted seeds:** across 20,000 randomly corrupted seeds, now drawn from programs that use kors and function values too, there were no host crashes and no VM faults.
+- **Both VMs:** they gave identical results on 1,538 hostile and corrupted format-2 seeds, on 842 format-3 seeds, and on 863 format-4 seeds.
+- **Random programs:** all 1,500 random programs (about 15,000 lines) gave identical output and errors from the bootstrap compiler and VM, the self-hosted compiler on the JavaScript VM, and the same compiler on the Java VM. A further 1,000 random programs using kors, olo values, gatherings, `ov`, defaults, named values and positions from the end gave identical results on both VMs.
+- **Hostile source:** across 1,016 hostile or random sources, including 20,000 nested kors and 3,000 nested olo values and gatherings, the compiler never crashed or faulted.
 - **Trusting trust:** the independent build matches `compiler.seed` byte for byte.
 
 ## What is outside Indigent's reach

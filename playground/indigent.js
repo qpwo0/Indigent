@@ -48,7 +48,7 @@
   // A seed is a self-contained compiled program: a table of types, a pool of constants and a list
   // of functions. Each function has flat code (opcode, operands...), a parallel table of source
   // lines, and names for its slots. Function 0 is the top-level code.
-  const SEED_VERSION = 3;
+  const SEED_VERSION = 4;
   // Everything a program can do outside its own memory is an ability it must list in its seed and the
   // host must grant. Nothing is granted by default, and a seed naming an ability this VM doesn't know
   // is refused, so new abilities can be added later without old VMs granting them by accident.
@@ -63,7 +63,9 @@
     ["CALL", 2], ["RET", 0], ["RETV", 0], ["CALLB", 3],
     ["STR", 1], ["STRN", 1], ["LIST", 2], ["MAKE", 2], ["COPY", 1], ["SETALL", 0], ["FILL", 1],
     ["SAY", 0], ["WRITE", 0], ["TOINT", 0], ["PARSEI", 0], ["PARSER", 0],
-    ["FAIL", 2], ["STEPCHK", 0], ["RANGETEST", 4]
+    ["FAIL", 2], ["STEPCHK", 0], ["RANGETEST", 4],
+    ["KNEW", 2], ["KGET", 0], ["KSET", 0], ["KHAS", 0], ["KDEL", 0], ["KKEYS", 1], ["KVALS", 1], ["KGETOR", 0], ["KCLEAR", 0],
+    ["CLOS", 2], ["CALLV", 1]
   ];
   const OP = {};
   OPS_TABLE.forEach(([n], i) => { OP[n] = i; });
@@ -73,7 +75,8 @@
     ADDI, SUBI, MULI, DIVI, MODI, NEGI, ADDR, SUBR, MULR, DIVR, MODR, NEGR,
     CONCAT, LT, LE, GT, GE, EQ, NE, EQD, NED, NOT, JMP, JF, JT, JFK, JTK,
     CALL, RET, RETV, CALLB, STR, STRN, LIST, MAKE, COPY, SETALL, FILL,
-    SAY, WRITE, TOINT, PARSEI, PARSER, FAIL, STEPCHK, RANGETEST
+    SAY, WRITE, TOINT, PARSEI, PARSER, FAIL, STEPCHK, RANGETEST,
+    KNEW, KGET, KSET, KHAS, KDEL, KKEYS, KVALS, KGETOR, KCLEAR, CLOS, CALLV
   } = OP;
   const MAX_DEPTH = 10000;
   // Limits that keep a hostile program or seed from exhausting the host. The same numbers are in IndigentVM.java.
@@ -85,6 +88,8 @@
   // ---- runtime helpers over the seed's type table
   function typeName(types, id) {
     const d = types[id];
+    if (d.k === "map") return `[${typeName(types, d.key)} -> ${typeName(types, d.val)}]`;
+    if (d.k === "fn") return `olo(${d.params.map(t => typeName(types, t)).join(", ")})` + (types[d.ret].k === "nothing" ? "" : " ru " + typeName(types, d.ret));
     return d.k === "list" ? `[${typeName(types, d.elem)}]` : d.k === "shape" ? d.name : (({ int: "tal", real: "dek", bool: "vis", text: "ser" }[d.k] || d.k) + (d.unit ? " " + d.unit : ""));
   }
   const MAX_NEST = 1000;
@@ -103,6 +108,18 @@
         return "[" + parts.join(", ") + "]";
       }
       case "shape": return `${d.name}(${d.fields.map(([n, t], i) => `${n}: ${fmtV(types, t, v[i], true, depth + 1)}`).join(", ")})`;
+      case "map": {
+        if (!v.size) return "[->]";
+        let n = 2;
+        const parts = [];
+        for (const [k, x] of v) {
+          const p = fmtV(types, d.key, k, true, depth + 1) + " -> " + fmtV(types, d.val, x, true, depth + 1);
+          n += p.length + 2; if (n > MAX_TEXT) throw tooLong();
+          parts.push(p);
+        }
+        return "[" + parts.join(", ") + "]";
+      }
+      case "fn": return "<" + typeName(types, id) + ">";
     }
     return "?";
   }
@@ -126,6 +143,12 @@
       for (let i = 0; i < d.fields.length; i++) if (!eqV(types, d.fields[i][1], a[i], b[i], depth + 1)) return false;
       return true;
     }
+    if (d.k === "map") {
+      if (a === b) return true;
+      if (a.size !== b.size) return false;
+      for (const [k, x] of a) if (!b.has(k) || !eqV(types, d.val, x, b.get(k), depth + 1)) return false;
+      return true;
+    }
     return a === b;
   }
   const needsCopy = (types, id) => types[id].k === "shape";
@@ -135,6 +158,7 @@
     const d = types[id];
     if (d.k === "list") return v.map(x => cloneV(types, d.elem, x, depth + 1));
     if (d.k === "shape") return d.fields.map(([, t], i) => cloneV(types, t, v[i], depth + 1));
+    if (d.k === "map") { const m = new Map(); for (const [k, x] of v) m.set(k, cloneV(types, d.val, x, depth + 1)); return m; }
     return v;
   }
 
@@ -148,6 +172,7 @@
     const d = types[id];
     if (d.k === "list") { let n = v.length; for (let i = 0; i < v.length && n <= cap; i++) n += cellsOf(types, d.elem, v[i], cap - n, depth + 1); return n; }
     if (d.k === "shape") { let n = 1; for (let i = 0; i < d.fields.length && n <= cap; i++) n += cellsOf(types, d.fields[i][1], v[i], cap - n, depth + 1); return n; }
+    if (d.k === "map") { let n = 2 * v.size; for (const x of v.values()) { if (n > cap) break; n += cellsOf(types, d.val, x, cap - n, depth + 1); } return n; }
     return 1;
   }
   const overflow = () => rt("OverflowError", "the result doesn't fit in a tal (from -2147483648 to 2147483647)");
@@ -166,6 +191,10 @@
     return n;
   }
   const what = o => (typeof o === "string" ? "text" : "list");
+  // a kor key as the program would write it
+  const keyText = k => (typeof k === "string" ? quote(k.length > 200 ? k.slice(0, 200) + "…" : k) : typeof k === "boolean" ? (k ? "ya" : "nai") : String(k));
+  const noKey = k => rt("KeyError", `the kor has no key ${keyText(k)}`);
+  const korFull = () => rt("OutOfMemoryError", "this kor would be too big (over 16777216 keys)");
 
   // ---- built-in operations, called by CALLB with (args, element type, vm)
   const BUILTINS = {
@@ -292,6 +321,16 @@
       }
       if (k === "bool" || k === "text" || k === "nothing") return { k };
       if (k === "list") { const e = OWN(d, "elem"); if (!isT(e)) fail(`type ${i} has a bad item type`); return { k, elem: e }; }
+      if (k === "map") {
+        const ky = OWN(d, "key"), v = OWN(d, "val");
+        if (!isT(ky) || !isT(v)) fail(`type ${i} is a bad kor`);
+        return { k, key: ky, val: v };
+      }
+      if (k === "fn") {
+        const ps = OWN(d, "params"), r = OWN(d, "ret");
+        if (!Array.isArray(ps) || ps.length > LIMITS.params || !ps.every(isT) || !isT(r)) fail(`type ${i} is a bad function type`);
+        return { k, params: ps.slice(), ret: r };
+      }
       if (k === "shape") {
         const name = OWN(d, "name"), fields = OWN(d, "fields");
         if (typeof name !== "string" || name.length > 200 || !Array.isArray(fields) || fields.length > 4096) fail(`type ${i} is a bad kel`);
@@ -322,32 +361,69 @@
         }
       }
     };
+    // the types a list, kor or function type is made of (a kel is named, so it stops the chain)
+    const inside = d => (d.k === "list" ? [d.elem] : d.k === "map" ? [d.key, d.val] : d.k === "fn" ? [...d.params, d.ret] : []);
     acyclic("shape", d => d.fields.map(f => f[1]));
-    acyclic("list", d => [d.elem]);
-    // lists of lists may nest at most 64 deep
-    const ld = new Int32Array(nT);
-    for (let i = 0; i < nT; i++) {
-      const chain = [];
-      let j = i;
-      while (types[j].k === "list" && ld[j] === 0) { chain.push(j); j = types[j].elem; }
-      let d = types[j].k === "list" ? ld[j] : 0;
-      for (let c = chain.length - 1; c >= 0; c--) ld[chain[c]] = ++d;
-      if (ld[i] > 64) fail(`type ${i} is nested too deeply`);
+    for (const kind of ["list", "map", "fn"]) acyclic(kind, inside);
+    // A list, kor or function type may not contain itself except through a kel, may nest at most 64
+    // deep, and its written form is capped, so checking it can never take more than a little time.
+    const ld = new Int32Array(nT), rl = new Float64Array(nT), seen = new Uint8Array(nT);
+    for (let s0 = 0; s0 < nT; s0++) {
+      if (seen[s0]) continue;
+      const stack = [[s0, 0]];
+      seen[s0] = 1;
+      while (stack.length) {
+        const top = stack[stack.length - 1], i = top[0], kids = inside(types[i]);
+        if (top[1] < kids.length) {
+          const j = kids[top[1]++];
+          if (seen[j] === 1) fail(`type ${j} contains itself`);
+          if (!seen[j]) { seen[j] = 1; stack.push([j, 0]); }
+          continue;
+        }
+        stack.pop();
+        seen[i] = 2;
+        let d = 0, n = types[i].k === "shape" ? 2 + String(i).length : 1;
+        if (kids.length) { n = 3 + kids.length; for (const j of kids) { d = Math.max(d, ld[j]); n += rl[j]; } d += 1; }
+        ld[i] = d; rl[i] = n;
+        if (d > 64) fail(`type ${i} is nested too deeply`);
+        if (n > 16384) fail(`type ${i} is too big`);
+      }
     }
     types.forEach((d, i) => {
-      const inner = d.k === "list" ? [d.elem] : d.k === "shape" ? d.fields.map(f => f[1]) : [];
+      const inner = d.k === "list" ? [d.elem] : d.k === "map" ? [d.key, d.val] : d.k === "fn" ? d.params : d.k === "shape" ? d.fields.map(f => f[1]) : [];
       if (inner.some(j => types[j].k === "nothing")) fail(`type ${i} holds nothing`);
+      if (d.k === "map" && !["int", "bool", "text"].includes(types[d.key].k)) fail(`type ${i} is a kor whose keys aren't tal, vis or ser`);
     });
 
     const REP = new Array(nT);
     const rep = i => {
       if (REP[i]) return REP[i];
       const d = types[i];
-      return (REP[i] = d.k === "list" ? "L(" + rep(d.elem) + ")" : d.k === "shape" ? "S" + i : { int: "I", real: "R", bool: "B", text: "T", nothing: "N" }[d.k]);
+      return (REP[i] = d.k === "list" ? "L(" + rep(d.elem) + ")" : d.k === "map" ? "K(" + rep(d.key) + "|" + rep(d.val) + ")"
+        : d.k === "fn" ? "F(" + d.params.map(rep).join(",") + ">" + rep(d.ret) + ")"
+        : d.k === "shape" ? "S" + i : { int: "I", real: "R", bool: "B", text: "T", nothing: "N" }[d.k]);
     };
     for (let i = 0; i < nT; i++) rep(i);
     const isList = r => r.startsWith("L(");
     const elemOf = r => r.slice(2, -1);
+    // splits r's inside at the given marks, skipping anything in brackets
+    const splitTop = (r, marks) => {
+      const out = [];
+      let depth = 0, from = 2;
+      for (let i = 2; i < r.length - 1; i++) {
+        const ch = r[i];
+        if (ch === "(") depth++;
+        else if (ch === ")") depth--;
+        else if (depth === 0 && marks.includes(ch)) { out.push(r.slice(from, i)); from = i + 1; }
+      }
+      out.push(r.slice(from, r.length - 1));
+      return out;
+    };
+    const isMap = r => r.startsWith("K(");
+    const korOf = r => splitTop(r, "|");
+    const isFn = r => r.startsWith("F(");
+    const fnOf = r => { const p = splitTop(r, ",>"), ret = p.pop(); return { params: p.length === 1 && p[0] === "" ? [] : p, ret }; };
+    const holdsFn = r => r.includes("F(");
 
     // ---- constants
     const consts = consts0.map((c, i) => {
@@ -443,7 +519,7 @@
           case SETF: { const v = pop(), d = shape(pop()); if (!isWhole(a) || a < 0 || a >= d.fields.length) bad(`field ${a} doesn't exist`); if (!fits(v, R(d.fields[a][1]))) bad("a field gets the wrong kind of value"); break; }
           case GETI: { want("I"); const o = pop(); if (o === "T") push("T"); else if (isList(o)) push(elemOf(o)); else bad(`can't index ${o}`); break; }
           case SETI: { const v = pop(); want("I"); const o = pop(); if (!isList(o) || !fits(v, elemOf(o))) bad("a list item gets the wrong kind of value"); break; }
-          case LEN: { const o = pop(); if (o !== "T" && !isList(o)) bad(`${o} has no size`); push("I"); break; }
+          case LEN: { const o = pop(); if (o !== "T" && !isList(o) && !isMap(o)) bad(`${o} has no size`); push("I"); break; }
           case SLICE: { want("I"); want("I"); const o = pop(); typ(b); if (o !== "T" && !(isList(o) && R(b) === o)) bad("a slice's type doesn't match its value"); push(o); break; }
           case ADDI: case SUBI: case MULI: case DIVI: case MODI: want("I"); want("I"); push("I"); break;
           case NEGI: want("I"); push("I"); break;
@@ -452,7 +528,7 @@
           case CONCAT: want("T"); want("T"); push("T"); break;
           case LT: case LE: case GT: case GE: { const y = pop(), x = pop(); if (!((NUMR(x) && NUMR(y)) || (x === "T" && y === "T"))) bad(`can't order ${x} and ${y}`); push("B"); break; }
           case EQ: case NE: { const y = pop(), x = pop(); if (!((NUMR(x) && NUMR(y)) || (x === y && (x === "T" || x === "B")))) bad(`can't compare ${x} and ${y}`); push("B"); break; }
-          case EQD: case NED: { const r = R(typ(a)); if (r === "N") bad("can't compare nothing"); want(r); want(r); push("B"); break; }
+          case EQD: case NED: { const r = R(typ(a)); if (r === "N") bad("can't compare nothing"); if (holdsFn(r)) bad("functions can't be compared"); want(r); want(r); push("B"); break; }
           case NOT: want("B"); push("B"); break;
           case JMP: enter(a, st, pc); falls = false; break;
           case JF: case JT: want("B"); enter(a, st, pc); break;
@@ -481,6 +557,7 @@
               if (!isList(L)) bad(`${nm} needs a list`);
               const e = elemOf(L);
               if (et === -1 || R(et) !== e) bad(`${nm} is told the wrong item type`);
+              if ((nm === "l.has" || nm === "l.find") && holdsFn(e)) bad("functions can't be compared");
               const res = {
                 "l.has": () => { if (!fits(args[1], e)) bad("wrong kind of item"); return "B"; },
                 "l.find": () => { if (!fits(args[1], e)) bad("wrong kind of item"); return "I"; },
@@ -522,6 +599,57 @@
           case FAIL: if (!isWhole(a) || a < 0 || a >= consts.length || CR[a] !== "T") bad("FAIL needs a kind written as text"); want("T"); falls = false; break;
           case STEPCHK: want("I"); break;
           case RANGETEST: for (const x of [a, b, c]) { const v = st.l[slot(x)]; if (v !== "I") bad(`slot ${x} must hold a tal here`); } push("B"); break;
+          case KNEW: {
+            const r = R(typ(b));
+            if (!isMap(r)) bad("KNEW needs a kor type");
+            if (!isWhole(a) || a < 0 || 2 * a > st.s.length) bad("KNEW takes more items than the stack has");
+            const [kr, vr] = korOf(r);
+            for (let i = 0; i < a; i++) { want(vr); want(kr); }
+            push(r); break;
+          }
+          case KGET: case KHAS: case KDEL: {
+            const k = pop(), m = pop();
+            if (!isMap(m)) bad(`expected a kor but the stack has ${m}`);
+            const [kr, vr] = korOf(m);
+            if (!fits(k, kr)) bad("a kor gets the wrong kind of key");
+            if (op === KGET) push(vr); else if (op === KHAS) push("B");
+            break;
+          }
+          case KSET: case KGETOR: {
+            const v = pop(), k = pop(), m = pop();
+            if (!isMap(m)) bad(`expected a kor but the stack has ${m}`);
+            const [kr, vr] = korOf(m);
+            if (!fits(k, kr) || !fits(v, vr)) bad("a kor gets the wrong kind of key or value");
+            if (op === KGETOR) push(vr);
+            break;
+          }
+          case KKEYS: case KVALS: {
+            const m = pop();
+            if (!isMap(m)) bad(`expected a kor but the stack has ${m}`);
+            const [kr, vr] = korOf(m), r = R(typ(a));
+            if (r !== "L(" + (op === KKEYS ? kr : vr) + ")") bad(`${op === KKEYS ? "KKEYS" : "KVALS"} is told the wrong list type`);
+            push(r); break;
+          }
+          case KCLEAR: { const m = pop(); if (!isMap(m)) bad(`expected a kor but the stack has ${m}`); break; }
+          case CLOS: {
+            if (!isWhole(a) || a < 1 || a >= fns.length || fns[a].kind !== "fn") bad(`function ${a} can't be used as a value`);
+            const g = fns[a];
+            if (!isWhole(b) || b < 0 || b > g.params) bad("CLOS keeps more values than the function takes");
+            for (let i = b - 1; i >= 0; i--) want(R(g.ptypes[i]));
+            push("F(" + g.ptypes.slice(b).map(R).join(",") + ">" + R(g.ret) + ")");
+            break;
+          }
+          case CALLV: {
+            if (!isWhole(a) || a < 0 || a > LIMITS.params || a + 1 > st.s.length) bad("CALLV takes more values than the stack has");
+            const fr = st.s[st.s.length - 1 - a];
+            if (!isFn(fr)) bad(`expected a function but the stack has ${fr}`);
+            const sig = fnOf(fr);
+            if (sig.params.length !== a) bad(`this function takes ${sig.params.length} values, not ${a}`);
+            for (let i = a - 1; i >= 0; i--) want(sig.params[i]);
+            pop();
+            if (sig.ret !== "N") push(sig.ret);
+            break;
+          }
           default: bad(`unknown instruction ${op}`);
         }
         if (falls) { if (next >= n) bad("the code can run past its end"); enter(next, st, pc); }
@@ -570,16 +698,16 @@
             case GETF: stack.push(stack.pop()[code[pc + 1]]); pc += 2; break;
             case SETF: { const v = stack.pop(); stack.pop()[code[pc + 1]] = v; pc += 2; break; }
             case GETI: {
-              const i = stack.pop(), o = stack.pop();
-              if (i < 0 || i >= o.length) bad("IndexError", `index ${i} is outside the ${what(o)} (size ${o.length})`);
+              const i0 = stack.pop(), o = stack.pop(), i = i0 < 0 ? i0 + o.length : i0;
+              if (i < 0 || i >= o.length) bad("IndexError", `index ${i0} is outside the ${what(o)} (size ${o.length})`);
               stack.push(o[i]); pc += 1; break;
             }
             case SETI: {
-              const v = stack.pop(), i = stack.pop(), o = stack.pop();
-              if (i < 0 || i >= o.length) bad("IndexError", `index ${i} is outside the list (size ${o.length})`);
+              const v = stack.pop(), i0 = stack.pop(), o = stack.pop(), i = i0 < 0 ? i0 + o.length : i0;
+              if (i < 0 || i >= o.length) bad("IndexError", `index ${i0} is outside the list (size ${o.length})`);
               o[i] = v; pc += 1; break;
             }
-            case LEN: stack.push(stack.pop().length); pc += 1; break;
+            case LEN: { const o = stack.pop(); stack.push(o instanceof Map ? o.size : o.length); pc += 1; break; }
             case SLICE: {
               const b = stack.pop(), a = stack.pop(), o = stack.pop();
               const end = code[pc + 1] ? b + 1 : b;
@@ -699,6 +827,50 @@
               stack.push(s > 0 ? (code[pc + 4] ? i <= h : i < h) : (code[pc + 4] ? i >= h : i > h));
               pc += 5; break;
             }
+            case KNEW: {
+              const n = code[pc + 1], m = new Map();
+              const kv = n ? stack.splice(stack.length - 2 * n, 2 * n) : [];
+              for (let i = 0; i < kv.length; i += 2) m.set(kv[i], kv[i + 1]);
+              stack.push(m); pc += 3; break;
+            }
+            case KGET: { const k = stack.pop(), m = stack.pop(); if (!m.has(k)) throw noKey(k); stack.push(m.get(k)); pc += 1; break; }
+            case KSET: {
+              const v = stack.pop(), k = stack.pop(), m = stack.pop();
+              if (!m.has(k) && m.size >= MAX_LIST) throw korFull();
+              m.set(k, v); pc += 1; break;
+            }
+            case KHAS: { const k = stack.pop(); stack.push(stack.pop().has(k)); pc += 1; break; }
+            case KDEL: { const k = stack.pop(), m = stack.pop(); if (!m.delete(k)) throw noKey(k); pc += 1; break; }
+            case KKEYS: case KVALS: {
+              const m = stack.pop();
+              this.spend(m.size);
+              let r = code[pc] === KKEYS ? [...m.keys()] : [...m.values()];
+              const d = types[code[pc + 1]];
+              if (needsCopy(types, d.elem)) r = r.map(x => copyV(types, d.elem, x));
+              stack.push(r); pc += 2; break;
+            }
+            case KGETOR: { const dflt = stack.pop(), k = stack.pop(), m = stack.pop(); stack.push(m.has(k) ? m.get(k) : dflt); pc += 1; break; }
+            case KCLEAR: stack.pop().clear(); pc += 1; break;
+            case CLOS: {
+              const n = code[pc + 2];
+              stack.push({ fi: code[pc + 1], caps: n ? stack.splice(stack.length - n, n) : [] });
+              pc += 3; break;
+            }
+            case CALLV: {
+              const n = code[pc + 1];
+              const args = n ? stack.splice(stack.length - n, n) : [];
+              const fv = stack.pop(), callee = fns[fv.fi];
+              if (frames.length > MAX_DEPTH) bad("StackOverflowError", `calls went too deep in '${callee.short}' — is a stopping case missing?`);
+              const nl = new Array(callee.slots);
+              const c = fv.caps.length;
+              for (let i = 0; i < c; i++) nl[i] = fv.caps[i];
+              for (let i = 0; i < n; i++) nl[c + i] = args[i];
+              frame.pc = pc + 2;
+              frame = { fn: callee, locals: nl, pc: 0, callLine: fn.lines[at] };
+              frames.push(frame);
+              fn = callee; code = fn.code; locals = nl; pc = 0;
+              break;
+            }
             default: throw new Error(`unknown instruction ${code[pc]} at ${pc} in ${fn.name}`);
           }
         }
@@ -746,6 +918,10 @@
           case CALL: arg = `${seed.fns[a[0]].name}  (${a[1]} in)`; break;
           case CALLB: arg = `${BUILTIN_LIST[a[0]]}  (${a[1]} in)`; break;
           case LIST: arg = `${a[0]} items  ${T(a[1])}`; break;
+          case KNEW: arg = `${a[0]} pairs  ${T(a[1])}`; break;
+          case KKEYS: case KVALS: arg = T(a[0]); break;
+          case CLOS: arg = `${seed.fns[a[0]].name}  (keeps ${a[1]})`; break;
+          case CALLV: arg = `(${a[0]} in)`; break;
           case MAKE: arg = `${T(a[0])}  (${a[1]} fields)`; break;
           case FAIL: arg = seed.consts[a[0]] + (a[1] ? "  (blames the caller)" : ""); break;
           case RANGETEST: arg = `${f.names[a[0]]} ${a[3] ? ".." : "..<"} ${f.names[a[1]]} by ${f.names[a[2]]}`; break;
@@ -867,7 +1043,7 @@
     if (trace.length > 6) shown.push(`  … and ${trace.length - 6} more calls`);
     return "\n" + shown.join("\n");
   }
-  const KIND_TEXT = { IndexError: "out of range", OverflowError: "too big", DivideByZeroError: "division by zero", ParseError: "not a number",
+  const KIND_TEXT = { KeyError: "no such key", IndexError: "out of range", OverflowError: "too big", DivideByZeroError: "division by zero", ParseError: "not a number",
     NeedsError: "broken nis", GivesError: "broken tov", FailError: "drun", CheckError: "failed vok", StackOverflowError: "too deep",
     EmptyListError: "empty list", ArgumentError: "bad value", OutOfMemoryError: "out of memory", RangeError: "outside its range", InternalError: "VM fault", SeedError: "broken seed", StepLimit: "too many steps", OutputLimit: "too much output" };
   const kindText = k => KIND_TEXT[k] || k;

@@ -1,0 +1,20 @@
+~ gatherings: lists and kors built from loops
+kan [x * x pas x ov 1 ta 6]
+kan [x pas x ov 1 ta 20 zo x % 3 = 0]
+kan [[a, b] pas a ov 1 ta 3 pas b ov 1 ta 3 zo a < b]
+kan [i pas i ov 10 tai 0 sal -3]
+ven names : ["x", "y", "z"]
+kan [nm -> i pas i, nm ov names]
+kan [c.mayu() pas c ov "abc"]
+ven inv : [v -> k pas k, v ov ["a" -> 1, "b" -> 2]]
+kan inv
+kan [x pas x ov [5, 3, 9] zo x > 100]
+ven nest : [[y pas y ov 0 tai x] pas x ov 1 ta 3]
+kan nest
+kan [s.lar pas s ov "one two three".sek(" ")]
+ven dk : [x * 0.5 pas x ov 1 ta 3]
+kan dk
+ven typed [dek] : [x pas x ov 1 ta 3]
+kan typed
+kan [x pas x ov [3, 1, 2]].ord()
+kan [[k -> k * k pas k ov 1 ta 3]]

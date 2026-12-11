@@ -1,0 +1,47 @@
+~ kors: values found by key
+ven ages [ser -> tal] : ["Ana" -> 31, "Bo" -> 4]
+ages["Cy"] : 12
+ages["Ana"] : 32
+kan ages
+kan ages["Bo"]
+kan ages.lar
+pas nm, a ov ages
+    kan "[nm] is [a]"
+pas nm ov ages
+    kana nm + " "
+kan ""
+kan ages.kis()
+kan ages.vos()
+kan ages.aho("Zed", -1)
+kan ages.kon("Bo")
+ages.dro("Bo")
+kan ages
+ages["Bo"] : 5
+kan ages
+ven flags [vis -> ser] : [ya -> "on", nai -> "off"]
+kan flags[3 > 2]
+ven sq [tal -> tal] : [->]
+pas i ov 0 tai 5
+    sq[i * i] : i
+kan sq
+ven a2 : ["x" -> [1, 2]]
+a2["x"].pon(3)
+kan a2
+kan a2 = ["x" -> [1, 2, 3]]
+kan ["p" -> 1, "q" -> 2] = ["q" -> 2, "p" -> 1]
+ven words : "the cat saw the dog and the cat".sek(" ")
+ven count [ser -> tal] : [->]
+pas w ov words
+    count[w] : count.aho(w, 0) + 1
+kan count
+kel Pt
+    x tal
+    y tal
+ven where [ser -> Pt] : ["home" -> Pt(x: 1, y: 2)]
+kan where
+ven grid : pila(2, ["n" -> 0])
+grid[0]["n"] : 7
+kan grid
+ages.vas()
+kan ages
+kan ages.lar

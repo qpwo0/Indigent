@@ -1,7 +1,16 @@
 # Indigent — foundation
 
-This folder is the **foundation version** of Indigent, saved on 11 December 2026.
-It is tagged `foundation` in this folder's git history; to return to it at any time:
+This folder holds Indigent, saved on 11 December 2026. Each saved stage is a tag in this
+folder's git history:
+
+| Tag | What it added |
+|---|---|
+| `foundation` | the language, its self-hosted compiler, and the JavaScript and Java VMs |
+| `hardened` | the seed verifier, resource limits, fault containment and the trusting-trust check |
+| `ai-era` | abilities, the source gate, safe output, reproducible builds and differential fuzzing |
+| `flexible` | kors, olo values, gatherings, `ov`, defaults, named values and positions from the end |
+
+To return to a stage at any time, for example the foundation:
 
     git checkout foundation
 
@@ -17,8 +26,8 @@ The language was first called Sprout. The same version under its old name is tag
 | `indigent.js` | The Indigent VM in JavaScript (Node and browsers) |
 | `java/IndigentVM.java` | The same VM in Java |
 | `playground/` | The browser playground; serve the folder and open `index.html` |
-| `t5/`, `t6/` | Test programs: the language core, and units and ranges |
-| `selftest.js`, `t6test.js`, `javatest.js` | The test runners |
+| `t5/`, `t6/`, `t7/` | Test programs: the language core; units and ranges; the flexible features |
+| `selftest.js`, `t6test.js`, `t7test.js`, `javatest.js` | The test runners |
 | `bootstrap/` | The retired JavaScript compiler and its VM: the reference for `selftest.js` and the independent build for `security/ddc.js` |
 | `security/` | Attack, fuzzing and parity tests, and the trusting-trust check |
 | `SECURITY.md` | How languages are attacked, what Indigent does about each way in, and what lies outside its reach |
@@ -46,6 +55,7 @@ granted; input is granted by giving input text after the file name, or with `--a
 
     node selftest.js    # 62 identical, 0 different
     node t6test.js      # 30 as expected, 0 different
+    node t7test.js      # 31 as expected, and the same on the Java VM (needs Java, as below)
     node javatest.js    # needs Java; compile java/IndigentVM.java first and put compiler.seed beside it
     node indigent.js build compiler.ind -o /tmp/c.seed && cmp /tmp/c.seed compiler.seed   # the compiler rebuilds itself exactly
 
@@ -56,4 +66,17 @@ granted; input is granted by giving input text after the file name, or with `--a
 Invented keywords (ven, sil, olo, zo, pas, mor, kel, kan…), indentation blocks, static types,
 kels with ! for change, nis/tov contracts, checked indexes and overflow, units of measure (mira),
 range types (tal 1 ta 6) proved by the compiler where possible, unit-generic functions (olo f[u](…)),
-and seeds (format 3) that are verified before they run and list every ability they use.
+and seeds (format 4) that are verified before they run and list every ability they use.
+
+Since the `flexible` tag:
+
+    ven count [ser -> tal] : [->]                 ~ a kor: values found by key
+    count["cat"] : count.aho("cat", 0) + 1        ~ aho: the value, or a fallback
+    ven twice : olo(x tal) : x * 2                ~ a function as a value
+    olo apply(f olo(tal) ru tal, v tal) ru tal : f(v)
+    ven odd : [n pas n ov 1 ta 9 zo n % 2 = 1]   ~ a gathering
+    kan [n -> n * n pas n ov odd]                 ~ a kor gathering
+    kan 7 ov odd                                  ~ is it there?
+    kan odd[-1]                                   ~ the last item
+    olo greet(name ser, mark ser : "!") ru ser : "hi " + name + mark
+    kan greet(mark: "?", name: "Bo")              ~ named values, in any order

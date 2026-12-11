@@ -34,7 +34,6 @@ olo foreign(s ser) ru ser
     mor s
         "==" : tem "compare with a single ="
         "!=" : tem "write =/= for 'is not'"
-        "->" : tem "the result type follows ru: olo f(x tal) ru tal"
         ".." : tem "ranges are written 1 ta 10 (through) or 0 tai 10 (up to)"
         "//", "#" : tem "notes start with ~"
         "&&", "&" : tem "write ek"
@@ -319,7 +318,7 @@ olo lexi(src ser, l0 tal, c0 tal, inline vis) ru [Tok]
         sil opw : ""
         zo three = "=/="
             opw : three
-        zal zo two = "<=" ul two = ">="
+        zal zo two = "<=" ul two = ">=" ul two = "->"
             opw : two
         zal zo foreign(two) =/= ""
             drun mis(line, col, "'" + two + "' isn't Indigent — " + foreign(two))
@@ -440,9 +439,29 @@ kel Par
         zo isop("[[")
             nx!()
             ven of : typ!()
+            zo isop("->")
+                nx!()
+                ven to : typ!()
+                expect!("op", "]]", "']]' to close the kor type")
+                tem Node(k: "type", s: "->", line: t.line, col: t.col, kids: [of, to])
             expect!("op", "]]", "']]' to close the list type")
             tem Node(k: "type", s: "[[]]", line: t.line, col: t.col, kids: [of])
         nx!()
+        zo t.k = "kw" ek t.s = "olo"
+            expect!("op", "(", "'(' after olo in a type, like olo(tal) ru tal")
+            ven pts [Node] : []
+            lum na isop(")")
+                pts.pon(typ!())
+                zo na isop(")") ka expect!("op", ",", "',' or ')'")
+            nx!()
+            sil frt : Node(k: "none")
+            zo iskw("ru")
+                nx!()
+                frt : typ!()
+            ven fkids [Node] : [frt]
+            pas pt ov pts
+                fkids.pon(pt)
+            tem Node(k: "type", s: "olo", line: t.line, col: t.col, kids: fkids)
         zo t.k = "kw" ek (t.s = "tal" ul t.s = "dek")
             sil un : Node(k: "none")
             sil rg : Node(k: "none")
@@ -619,7 +638,11 @@ kel Par
             ven pn : expect!("id", "", "a parameter name")
             zo isop(":") ka drun here("write the type right after the name, with no colon: " + pn.s + " tal")
             ven ty : typ!()
-            params.pon(Node(k: "param", s: pn.s, n: zo mu ka 1 zal 0, line: pn.line, col: pn.col, kids: [ty]))
+            sil df : Node(k: "none")
+            zo isop(":")
+                nx!()
+                df : expr!()
+            params.pon(Node(k: "param", s: pn.s, n: zo mu ka 1 zal 0, line: pn.line, col: pn.col, kids: [ty, df]))
             zo na isop(")") ka expect!("op", ",", "',' or ')'")
         nx!()
         sil rt : Node(k: "none")
@@ -780,6 +803,39 @@ kel Par
         zo n2 =/= "" ka kids2.pon(first)
         tem Node(k: "pas", s: zo n2 = "" ka n1.s zal n2, n: -1, line: t.line, col: t.col, kids: kids2)
 
+    ~ one "pas ... ov ... [zo ...]" part of a gathering
+    olo gclause!() ru Node
+        ven t : nx!()
+        ven n1 : expect!("id", "", "a name for each item")
+        sil n2 : ""
+        zo isop(",")
+            nx!()
+            n2 : expect!("id", "", "a second name").s
+        expect!("kw", "ov", "'ov'")
+        ven a : expr!()
+        ven first : Node(k: "name", s: n1.s, line: n1.line, col: n1.col)
+        ven ph : Node(k: "block", line: t.line, col: t.col)
+        sil pn : Node(k: "none")
+        zo iskw("ta") ul iskw("tai")
+            ven incl : nx!().s = "ta"
+            ven hi : expr!()
+            sil stp : Node(k: "none")
+            zo iskw("sal")
+                nx!()
+                stp : expr!()
+            ven kids [Node] : [a, hi, stp, ph]
+            zo n2 =/= "" ka kids.pon(first)
+            pn : Node(k: "pas", s: zo n2 = "" ka n1.s zal n2, n: zo incl ka 1 zal 0, line: t.line, col: t.col, kids: kids)
+        zal
+            ven kids2 [Node] : [a, ph]
+            zo n2 =/= "" ka kids2.pon(first)
+            pn : Node(k: "pas", s: zo n2 = "" ka n1.s zal n2, n: -1, line: t.line, col: t.col, kids: kids2)
+        sil cond : Node(k: "none")
+        zo iskw("zo")
+            nx!()
+            cond : expr!()
+        tem Node(k: "gcl", line: t.line, col: t.col, kids: [pn, cond])
+
     olo lit!() ru Node
         ven t : nx!()
         sil neg : nai
@@ -875,6 +931,7 @@ kel Par
                 "+", "-" : tem 5
                 "*", "/", "%" : tem 6
                 zal : tem 0
+        zo t.k = "kw" ek t.s = "ov" ka tem 4
         zo t.k = "kw" ek t.s = "ul" ka tem 1
         zo t.k = "kw" ek t.s = "ek" ka tem 2
         tem 0
@@ -923,8 +980,12 @@ kel Par
                     ven kids [Node] : [e]
                     lum na isop(")")
                         zo isk("EOF") ka drun mis(t.line, t.col, "missing )")
-                        zo isk("id") ek isopat(":", 1) ka drun here("only kel values take named fields — functions take values in order")
-                        kids.pon(expr!())
+                        zo isk("id") ek isopat(":", 1)
+                            ven nmt : nx!()
+                            nx!()
+                            kids.pon(Node(k: "named", s: nmt.s, line: nmt.line, col: nmt.col, kids: [expr!()]))
+                        zal
+                            kids.pon(expr!())
                         zo na isop(")") ka expect!("op", ",", "',' or ')'")
                     nx!()
                     e : Node(k: "call", line: t.line, col: t.col, kids: kids)
@@ -991,6 +1052,23 @@ kel Par
                 pas a ov arms
                     kids.pon(a)
                 tem Node(k: "mor", line: t.line, col: t.col, kids: kids)
+            zo t.s = "olo"
+                expect!("op", "(", "'(' — an olo value is written like olo(x tal) : x * 2")
+                ven lps [Node] : []
+                lum na isop(")")
+                    ven lpn : expect!("id", "", "a parameter name")
+                    sil lty : Node(k: "none")
+                    zo na isop(",") ek na isop(")") ka lty : typ!()
+                    lps.pon(Node(k: "param", s: lpn.s, line: lpn.line, col: lpn.col, kids: [lty]))
+                    zo na isop(")") ka expect!("op", ",", "',' or ')'")
+                nx!()
+                sil lrt : Node(k: "none")
+                zo iskw("ru")
+                    nx!()
+                    lrt : typ!()
+                expect!("op", ":", "':' and the value it gives back, like olo(x tal) : x * 2")
+                ven lbody : expr!()
+                tem Node(k: "lam", line: t.line, col: t.col, kids: [Node(k: "params", kids: lps), lrt, lbody])
             zo t.s = "zo"
                 ven c : expr!()
                 expect!("kw", "ka", "'ka'")
@@ -1004,12 +1082,34 @@ kel Par
             expect!("op", ")", "')'")
             tem e2
         zo t.k = "op" ek t.s = "[["
+            zo isop("->")
+                nx!()
+                expect!("op", "]]", "']]' — an empty kor is written [[->]]")
+                tem Node(k: "kor", line: t.line, col: t.col)
             ven items [Node] : []
+            sil kor : nai
             lum na isop("]]")
                 zo isk("EOF") ka drun mis(t.line, t.col, "missing ]]")
                 items.pon(expr!())
+                zo isop("->")
+                    zo items.lar > 1 ek na kor ka drun here("a list can't mix plain items with key -> value pairs")
+                    nx!()
+                    kor : ya
+                    items.pon(expr!())
+                zal zo kor
+                    drun here("every item of a kor is a pair, like key -> value")
+                zo iskw("pas")
+                    zo (kor ek items.lar =/= 2) ul (na kor ek items.lar =/= 1) ka drun here("a gathering has one item before pas, like [[x * 2 pas x ov xs]]")
+                    ven gk [Node] : []
+                    pas it ov items
+                        gk.pon(it)
+                    lum iskw("pas")
+                        gk.pon(gclause!())
+                    expect!("op", "]]", "']]' to close the gathering")
+                    tem Node(k: "gather", n: zo kor ka 1 zal 0, line: t.line, col: t.col, kids: gk)
                 zo na isop("]]") ka expect!("op", ",", "',' or ']]'")
             nx!()
+            zo kor ka tem Node(k: "kor", line: t.line, col: t.col, kids: items)
             tem Node(k: "list", line: t.line, col: t.col, kids: items)
         drun mis(t.line, t.col, "expected a value but found " + desc(t))
 
@@ -1117,6 +1217,22 @@ olo haskes(nd Node) ru vis
     zo nd.k = "zo" ka tem haskes(nd.kids[1]) ul (nd.kids[2].k =/= "none" ek haskes(nd.kids[2]))
     tem nai
 
+olo samets(a [tal], b [tal]) ru vis
+    zo a.lar =/= b.lar ka tem nai
+    pas i, x ov a
+        zo x =/= b[i] ka tem nai
+    tem ya
+
+~ a value written out in full, which a parameter can use as its default
+olo fixedval(nd Node) ru vis
+    zo nd.k = "int" ul nd.k = "dek" ul nd.k = "text" ul nd.k = "bool" ka tem ya
+    zo nd.k = "un" ek nd.s = "-" ka tem nd.kids[0].k = "int" ul nd.kids[0].k = "dek"
+    zo nd.k = "list" ul nd.k = "kor"
+        pas kid ov nd.kids
+            zo na fixedval(kid) ka tem nai
+        tem ya
+    tem nai
+
 olo trunc(x dek) ru dek : zo x < 0.0 ka nu.sub(x) zal nu.baj(x)
 
 ~ a statement that never lets the code after it run
@@ -1142,6 +1258,9 @@ kel Gen
     tk [ser] : ["int", "real", "bool", "text", "nothing"]
     tel [tal] : [-1, -1, -1, -1, -1]
     tsh [tal] : [-1, -1, -1, -1, -1]
+    ~ a kor type's key type (tel is its value type); a function type's parameter types (tel is its result)
+    tky [tal] : [-1, -1, -1, -1, -1]
+    tfp [[tal]] : [[], [], [], [], []]
     tkey [ser] : ["tal", "dek", "vis", "ser", "nothing"]
     ~ numbers can carry a unit (tun) and a range (trg: tlo ta thi, tai when thx, sal tst)
     tun [ser] : ["", "", "", "", ""]
@@ -1198,6 +1317,24 @@ kel Gen
     fpn [[ser]] : []
     fpm [[vis]] : []
     fnode [Node] : []
+    fdf [[Node]] : []
+    ~ olo values waiting to be compiled as functions of their own
+    dry tal : 0
+    lamnode [Node] : []
+    lamfi [tal] : []
+    lamcaps [[ser]] : []
+    lamcapt [[tal]] : []
+    lampts [[tal]] : []
+    lamret [tal] : []
+    stubt [tal] : []
+    stubfi [tal] : []
+    ~ the gatherings being compiled, innermost last
+    gslot [tal] : []
+    gel [tal] : []
+    gkt [tal] : []
+    gmap [vis] : []
+    gwant [tal] : []
+    gnode [Node] : []
     fseed [tal] : []
     fuv [[ser]] : []
     ~ the seed's functions
@@ -1240,7 +1377,7 @@ kel Gen
     vih [dek] : []
     depth tal : 0
     ~ instruction and built-in numbering of the Indigent VM
-    opn [ser] : ["HALT", "CONST", "INT", "POP", "DUP", "DUP2", "LOAD", "STORE", "GETF", "SETF", "GETI", "SETI", "LEN", "SLICE", "ADDI", "SUBI", "MULI", "DIVI", "MODI", "NEGI", "ADDR", "SUBR", "MULR", "DIVR", "MODR", "NEGR", "CONCAT", "LT", "LE", "GT", "GE", "EQ", "NE", "EQD", "NED", "NOT", "JMP", "JF", "JT", "JFK", "JTK", "CALL", "RET", "RETV", "CALLB", "STR", "STRN", "LIST", "MAKE", "COPY", "SETALL", "FILL", "SAY", "WRITE", "TOINT", "PARSEI", "PARSER", "FAIL", "STEPCHK", "RANGETEST"]
+    opn [ser] : ["HALT", "CONST", "INT", "POP", "DUP", "DUP2", "LOAD", "STORE", "GETF", "SETF", "GETI", "SETI", "LEN", "SLICE", "ADDI", "SUBI", "MULI", "DIVI", "MODI", "NEGI", "ADDR", "SUBR", "MULR", "DIVR", "MODR", "NEGR", "CONCAT", "LT", "LE", "GT", "GE", "EQ", "NE", "EQD", "NED", "NOT", "JMP", "JF", "JT", "JFK", "JTK", "CALL", "RET", "RETV", "CALLB", "STR", "STRN", "LIST", "MAKE", "COPY", "SETALL", "FILL", "SAY", "WRITE", "TOINT", "PARSEI", "PARSER", "FAIL", "STEPCHK", "RANGETEST", "KNEW", "KGET", "KSET", "KHAS", "KDEL", "KKEYS", "KVALS", "KGETOR", "KCLEAR", "CLOS", "CALLV"]
     bin [ser] : ["io.input", "math.sqrt", "math.floor", "math.ceil", "math.round", "math.pow", "math.absi", "math.absr", "math.maxi", "math.mini", "math.maxr", "math.minr", "s.upper", "s.lower", "s.trim", "s.has", "s.starts", "s.ends", "s.find", "s.replace", "s.repeat", "s.split", "l.has", "l.find", "l.join", "l.add", "l.insert", "l.remove", "l.pop", "l.clear", "l.reversed", "l.sorted", "l.sumi", "l.sumr", "l.min", "l.max"]
 
     ~ ---- writing instructions
@@ -1298,7 +1435,36 @@ kel Gen
         thi.pon(hi)
         thx.pon(hx)
         tst.pon(st)
+        tky.pon(-1)
+        tfp.pon([])
         tem tk.lar - 1
+
+    olo tmap!(kt tal, vty tal) ru tal
+        pas i, k ov tk
+            zo k = "map" ek tky[i] = kt ek tel[i] = vty ka tem i
+        ven i : tnew!("map", vty, -1, "[[" + tkey[kt] + " -> " + tkey[vty] + "]]", "", "", nai, 0.0, 0.0, nai, 0.0)
+        tky[i] : kt
+        tem i
+
+    olo tfn!(pts [tal], rt tal) ru tal
+        pas i, k ov tk
+            zo k = "fn" ek tel[i] = rt ek samets(tfp[i], pts) ka tem i
+        ven names [ser] : []
+        pas pt ov pts
+            names.pon(tkey[pt])
+        ven i : tnew!("fn", rt, -1, "olo(" + names.jun(", ") + ")" + (zo rt = 4 ka "" zal " ru " + tkey[rt]), "", "", nai, 0.0, 0.0, nai, 0.0)
+        tfp[i] : pts
+        tem i
+
+    ~ ya when a value of type t holds a function somewhere inside
+    olo hasfn(t tal, d tal) ru vis
+        zo d > 30 ka tem nai
+        zo tk[t] = "fn" ka tem ya
+        zo tk[t] = "list" ul tk[t] = "map" ka tem hasfn(tel[t], d + 1)
+        zo tk[t] = "shape"
+            pas ft ov shft[tsh[t]]
+                zo hasfn(ft, d + 1) ka tem ya
+        tem nai
 
     olo tlist!(e tal) ru tal
         pas i, k ov tk
@@ -1508,6 +1674,16 @@ kel Gen
 
     olo rtype!(nd Node) ru tal
         zo nd.s = "[[]]" ka tem tlist!(rtype!(nd.kids[0]))
+        zo nd.s = "->"
+            ven kt : rtype!(nd.kids[0])
+            zo kt =/= 0 ek kt =/= 2 ek kt =/= 3 ka drun mis(nd.line, nd.col, "a kor's keys must be tal, vis or ser, not " + tkey[kt])
+            tem tmap!(kt, rtype!(nd.kids[1]))
+        zo nd.s = "olo"
+            ven frt : zo nd.kids[0].k = "none" ka 4 zal rtype!(nd.kids[0])
+            ven fps [tal] : []
+            pas fi, pt ov nd.kids
+                zo fi > 0 ka fps.pon(rtype!(pt))
+            tem tfn!(fps, frt)
         ven pi : ["tal", "dek", "vis", "ser"].ken(nd.s)
         zo pi >= 0 ek nd.kids.lar = 0 ka tem pi
         zo pi >= 0
@@ -1687,6 +1863,11 @@ kel Gen
             em1!("CONST", ktext!(""))
         zal zo tk[t] = "list"
             em2!("LIST", 0, t)
+        zal zo tk[t] = "map"
+            em2!("KNEW", 0, t)
+        zal zo tk[t] = "fn"
+            ~ an olo nobody has given yet: calling it stops the program with a clear message
+            em2!("CLOS", stubfn!(t), 0)
         zal
             em2!("CALL", shinit[tsh[t]], 0)
 
@@ -1789,6 +1970,9 @@ kel Gen
                 st!(s)
             unnarrow!(n0)
             pop!()
+            tem
+        zo k = "gpush"
+            gpush!(nd)
             tem
         zo k = "decl"
             ven tn : nd.kids[0]
@@ -1993,19 +2177,34 @@ kel Gen
         zal
             ven it : ex!(nd.kids[0], -1)
             sil el : 3
+            ven ismap : tk[it] = "map"
             zo tk[it] = "list"
                 el : tel[it]
+            zal zo ismap
+                el : tky[it]
             zal zo it =/= 3
-                drun mis(nd.kids[0].line, nd.kids[0].col, "pas can't go over " + tkey[it] + " — use a list, ser, or a range like 0 tai n")
+                drun mis(nd.kids[0].line, nd.kids[0].col, "pas can't go over " + tkey[it] + " — use a list, ser, kor, or a range like 0 tai n")
             ln : nd.line
+            sil smap : -1
+            zo ismap
+                ~ a kor is gone over by its keys, in the order they were added
+                smap : newslot!("_kor")
+                em!("DUP")
+                em1!("STORE", smap)
+                em1!("KKEYS", tlist!(el))
             ven sa : newslot!("_items")
             em1!("STORE", sa)
             em1!("INT", 0)
             ven sn : newslot!("_at")
             em1!("STORE", sn)
             sil six : -1
-            zo nd.kids.lar > 2 ka six : declare!(nd.kids[2].s, 0, nai, nai, nd.line, nd.col)
-            ven sv : declare!(nd.s, el, nai, nai, nd.line, nd.col)
+            sil skey : -1
+            zo nd.kids.lar > 2
+                zo ismap
+                    skey : declare!(nd.kids[2].s, el, nai, nai, nd.line, nd.col)
+                zal
+                    six : declare!(nd.kids[2].s, 0, nai, nai, nd.line, nd.col)
+            ven sv : declare!(nd.s, zo skey >= 0 ka tel[it] zal el, nai, nai, nd.line, nd.col)
             ven top2 : code.lar
             em1!("LOAD", sn)
             em1!("LOAD", sa)
@@ -2015,7 +2214,14 @@ kel Gen
             em1!("LOAD", sa)
             em1!("LOAD", sn)
             em!("GETI")
-            copyif!(el)
+            zo skey >= 0
+                em1!("STORE", skey)
+                em1!("LOAD", smap)
+                em1!("LOAD", skey)
+                em!("KGET")
+                copyif!(tel[it])
+            zal
+                copyif!(el)
             em1!("STORE", sv)
             zo six >= 0
                 em1!("LOAD", sn)
@@ -2095,6 +2301,15 @@ kel Gen
             tem
         zo tg.k = "idx"
             ven ot2 : ex!(tg.kids[0], -1)
+            zo tk[ot2] = "map"
+                ctx : "the key"
+                conv!(tg.kids[1], tky[ot2])
+                ctx : "this kor value"
+                conv!(v, tel[ot2])
+                ln : tg.line
+                copyif!(tel[ot2])
+                em!("KSET")
+                tem
             needint!(tg.kids[1], "positions must be tal, not ")
             zo ot2 = 3 ka drun mis(tg.line, tg.col, "ser can't be changed in place — build new text instead")
             zo tk[ot2] =/= "list" ka drun mis(tg.line, tg.col, "can't use [[ ]] on " + tkey[ot2])
@@ -2170,6 +2385,13 @@ kel Gen
                 em1!("LOAD", 0)
                 em1!("GETF", shfn[own].ken(nd.s))
                 tem shft[own][shfn[own].ken(nd.s)]
+            ven fv : ffind(nd.s)
+            zo fv >= 0
+                ~ a function used as a value
+                zo fuv[fv].lar > 0 ka drun mis(nd.line, nd.col, "'" + nd.s + "' has unit names, so it can't be used as a value")
+                ln : nd.line
+                em2!("CLOS", fseed[fv], 0)
+                tem tfn!(fpt[fv], fret[fv])
             drun namemsg(nd)
         zo k = "mi"
             zo own < 0 ka drun mis(nd.line, nd.col, "mi only exists inside a kel's functions")
@@ -2242,6 +2464,12 @@ kel Gen
             tem r
         zo k = "idx"
             ven ot : ex!(nd.kids[0], -1)
+            zo tk[ot] = "map"
+                ctx : "the key"
+                conv!(nd.kids[1], tky[ot])
+                ln : nd.line
+                em!("KGET")
+                tem tel[ot]
             needint!(nd.kids[1], "positions must be tal, not ")
             ln : nd.line
             em!("GETI")
@@ -2263,10 +2491,37 @@ kel Gen
         zo k = "list" ka tem listlit!(nd, want)
         zo k = "shp" ka tem shapelit!(nd)
         zo k = "mor" ka tem morx!(nd, want)
+        zo k = "kor" ka tem korlit!(nd, want)
+        zo k = "gather" ka tem gather!(nd, want)
+        zo k = "lam" ka tem lam!(nd, want)
+        zo k = "named" ka drun mis(nd.line, nd.col, "named values like " + nd.s + ": ... only go to functions written with olo")
         drun mis(nd.line, nd.col, "unknown expression " + k)
 
     olo binop!(nd Node) ru tal
         ven op : nd.s
+        zo op = "ov"
+            ven xt : ex!(nd.kids[0], -1)
+            ln : nd.line
+            ven tmp : newslot!("_ov")
+            em1!("STORE", tmp)
+            ven ct : ex!(nd.kids[1], -1)
+            ln : nd.line
+            em1!("LOAD", tmp)
+            ik : nai
+            zo ct = 3
+                zo xt =/= 3 ka drun mis(nd.line, nd.col, "ov in a ser looks for ser, not " + tkey[xt])
+                em3!("CALLB", bin.ken("s.has"), 2, -1)
+                tem 2
+            zo tk[ct] = "list"
+                zo hasfn(tel[ct], 0) ka drun mis(nd.line, nd.col, "functions can't be compared, so ov can't look for one")
+                conv2!(xt, strip!(tel[ct]), nd.kids[0], "the value looked for")
+                em3!("CALLB", bin.ken("l.has"), 2, tel[ct])
+                tem 2
+            zo tk[ct] = "map"
+                conv2!(xt, tky[ct], nd.kids[0], "the key looked for")
+                em!("KHAS")
+                tem 2
+            drun mis(nd.line, nd.col, "ov looks inside a list, a ser or a kor, not " + tkey[ct])
         zo op = "ek" ul op = "ul"
             ven lt : ex!(nd.kids[0], -1)
             ln : nd.line
@@ -2369,6 +2624,7 @@ kel Gen
                 zo isn(lt2) ka addunit!(lt2, rt2, lz, rz, nd, isi(lt2) ek isi(rt2), op)
                 em!(zo op = "=" ka "EQ" zal "NE")
             zal zo lt2 = rt2 ek lt2 =/= 4
+                zo hasfn(lt2, 0) ka drun mis(nd.line, nd.col, "functions can't be compared")
                 em1!(zo op = "=" ka "EQD" zal "NED", lt2)
             zal
                 drun mis(nd.line, nd.col, "can't compare " + tkey[lt2] + " with " + tkey[rt2])
@@ -2386,7 +2642,7 @@ kel Gen
             drun mis(nd.line, nd.col, "nu has no '" + nd.s + "'")
         ven ot : ex!(ob, -1)
         ln : nd.line
-        zo (tk[ot] = "list" ul ot = 3) ek nd.s = "lar"
+        zo (tk[ot] = "list" ul ot = 3 ul tk[ot] = "map") ek nd.s = "lar"
             em!("LEN")
             setiv!(0.0, 2147483647.0)
             tem 0
@@ -2401,9 +2657,33 @@ kel Gen
     ~ checks and writes the values of a call, and gives back the result type,
     ~ with the function's own unit names worked out from the values
     olo callargs!(nd Node, fi tal, label ser) ru tal
-        ven args : nd.kids[1 tai nd.kids.lar]
+        ven given : nd.kids[1 tai nd.kids.lar]
         ven need : fpt[fi].lar
-        zo args.lar =/= need ka drun mis(nd.line, nd.col, label + " takes " + (need tu ser) + " value" + (zo need = 1 ka "" zal "s") + " but was given " + (args.lar tu ser))
+        ven toomany : label + " takes " + (need tu ser) + " value" + (zo need = 1 ka "" zal "s") + " but was given " + (given.lar tu ser)
+        ~ values may be given in order, then by name; missing ones take their defaults.
+        ~ They are worked out in the order of the parameters.
+        ven args : pila(need, Node(k: "none"))
+        sil pos : 0
+        sil named : nai
+        pas a ov given
+            zo a.k = "named"
+                named : ya
+                ven pi : fpn[fi].ken(a.s)
+                zo pi < 0 ka drun mis(a.line, a.col, label + " has no parameter called '" + a.s + "'")
+                zo args[pi].k =/= "none" ka drun mis(a.line, a.col, "'" + a.s + "' is given twice")
+                args[pi] : a.kids[0]
+            zal
+                zo named ka drun mis(a.line, a.col, "values given in order must come before named ones")
+                zo pos >= need ka drun mis(nd.line, nd.col, toomany)
+                args[pos] : a
+                pos : pos + 1
+        pas i ov 0 tai need
+            zo args[i].k = "none"
+                ven d : fdf[fi][i]
+                zo d.k = "none"
+                    zo named ka drun mis(nd.line, nd.col, label + " needs a value for '" + fpn[fi][i] + "'")
+                    drun mis(nd.line, nd.col, toomany)
+                args[i] : d
         ven uv : fuv[fi]
         ven sn [ser] : []
         ven sv [ser] : []
@@ -2489,6 +2769,9 @@ kel Gen
         ven cal : nd.kids[0]
         ven args : nd.kids[1 tai nd.kids.lar]
         ven w : cwant
+        zo (cal.k = "name" ek vfind(cal.s) >= 0) ul (cal.k =/= "name" ek cal.k =/= "mem")
+            ven ft : ex!(cal, -1)
+            tem callv!(nd, ft)
         zo cal.k = "name" ek vfind(cal.s) < 0
             zo cal.s = "pila"
                 zo args.lar =/= 2 ka drun mis(nd.line, nd.col, "pila takes a count and a value: pila(10, 0)")
@@ -2518,16 +2801,15 @@ kel Gen
                     em1!("LOAD", 0)
                     ven r1 : callargs!(nd, mi2, cal.s)
                     ln : nd.line
-                    em2!("CALL", fseed[mi2], args.lar + 1)
+                    em2!("CALL", fseed[mi2], fpt[mi2].lar + 1)
                     tem r1
                 zo mfind(own, cal.s + "!") >= 0 ka drun mis(cal.line, cal.col, "'" + cal.s + "!' changes the shape, so its name needs the !: " + cal.s + "!(...)")
             ven f : ffind(cal.s)
             zo f < 0 ka drun mis(cal.line, cal.col, "there's no function called '" + cal.s + "'")
             ven r2 : callargs!(nd, f, cal.s)
             ln : nd.line
-            em2!("CALL", fseed[f], args.lar)
+            em2!("CALL", fseed[f], fpt[f].lar)
             tem r2
-        zo cal.k =/= "mem" ka drun mis(nd.line, nd.col, "this can't be called")
         ven on : cal.kids[0]
         ven nm : cal.s
         zo on.k = "name" ek on.s = "nu" ek vfind("nu") < 0
@@ -2571,8 +2853,13 @@ kel Gen
             em3!("CALLB", bin.ken(bname), args.lar, -1)
             tem rtt
         ven ot : ex!(on, -1)
+        zo tk[ot] = "map" ka tem korcall!(nd, nm, ot)
         zo tsh[ot] >= 0
             ven si : tsh[ot]
+            zo shfn[si].kon(nm) ek tk[shft[si][shfn[si].ken(nm)]] = "fn"
+                ln : nd.line
+                em1!("GETF", shfn[si].ken(nm))
+                tem callv!(nd, shft[si][shfn[si].ken(nm)])
             ven mi3 : mfind(si, nm)
             zo mi3 >= 0
                 zo fmut[mi3]
@@ -2580,7 +2867,7 @@ kel Gen
                     zo why =/= "" ka drun mis(on.line, on.col, why + " (" + nm + " changes it)")
                 ven r3 : callargs!(nd, mi3, nm)
                 ln : nd.line
-                em2!("CALL", fseed[mi3], args.lar + 1)
+                em2!("CALL", fseed[mi3], fpt[mi3].lar + 1)
                 tem r3
             zo mfind(si, nm + "!") >= 0 ka drun mis(cal.line, cal.col, "'" + nm + "!' changes " + tkey[ot] + ", so write the ! when you call it: ." + nm + "!(...)")
         zo ot = 3 ek textfn(nm) =/= ""
@@ -2595,6 +2882,7 @@ kel Gen
             ven el : tel[ot]
             ven lm : listfn(nm)
             ven loose : strip!(el)
+            zo (lm = "has" ul lm = "find") ek hasfn(el, 0) ka drun mis(cal.line, cal.col, "functions can't be compared, so ." + nm + "() can't look for one")
             zo lm = "has" ka tem bcall!(nd, nm, "l.has", [loose], 2, el, -1)
             zo lm = "find" ka tem bcall!(nd, nm, "l.find", [loose], 0, el, -1)
             zo lm = "join" ka tem bcall!(nd, nm, "l.join", [3], 3, el, -1)
@@ -2613,6 +2901,312 @@ kel Gen
         sil hint : ""
         zo knownhint(nm) =/= "" ka hint : " — Indigent's word for that is ." + knownhint(nm) + "(...)"
         drun mis(cal.line, cal.col, tkey[ot] + " has no function '" + nm + "'" + hint)
+
+    ~ calls a function value that is already on the stack
+    olo callv!(nd Node, ft tal) ru tal
+        zo tk[ft] =/= "fn" ka drun mis(nd.line, nd.col, "this can't be called — it's " + tkey[ft])
+        ven args : nd.kids[1 tai nd.kids.lar]
+        ven pts : tfp[ft]
+        zo args.lar =/= pts.lar ka drun mis(nd.line, nd.col, "this olo takes " + (pts.lar tu ser) + " value" + (zo pts.lar = 1 ka "" zal "s") + " but was given " + (args.lar tu ser))
+        pas i, a ov args
+            zo a.k = "named" ka drun mis(a.line, a.col, "a function value takes its values in order, without names")
+            ctx : "value " + ((i + 1) tu ser) + " given to this olo"
+            conv!(a, pts[i])
+            ln : nd.line
+            copyif!(pts[i])
+        ln : nd.line
+        em1!("CALLV", args.lar)
+        tem tel[ft]
+
+    olo korcall!(nd Node, nm ser, ot tal) ru tal
+        ven args : nd.kids[1 tai nd.kids.lar]
+        ven kt : tky[ot]
+        ven vt3 : tel[ot]
+        ven need : zo nm = "kon" ul nm = "dro" ka 1 zal zo nm = "aho" ka 2 zal 0
+        zo ["kon", "dro", "aho", "kis", "vos", "vas"].kon(nm)
+            zo args.lar =/= need ka drun mis(nd.line, nd.col, "." + nm + " takes " + (need tu ser) + " value" + (zo need = 1 ka "" zal "s") + " but was given " + (args.lar tu ser))
+            pas a ov args
+                zo a.k = "named" ka drun mis(a.line, a.col, "." + nm + " takes its values in order, without names")
+        zal
+            drun mis(nd.line, nd.col, tkey[ot] + " has no function '" + nm + "' — a kor has kon, dro, aho, kis, vos and vas")
+        zo need > 0
+            ctx : "the key"
+            conv!(args[0], kt)
+        ln : nd.line
+        zo nm = "kon"
+            em!("KHAS")
+            tem 2
+        zo nm = "dro"
+            em!("KDEL")
+            tem 4
+        zo nm = "aho"
+            ctx : "the value used when the key is missing"
+            conv!(args[1], vt3)
+            ln : nd.line
+            copyif!(vt3)
+            em!("KGETOR")
+            tem vt3
+        zo nm = "kis"
+            em1!("KKEYS", tlist!(kt))
+            tem tlist!(kt)
+        zo nm = "vos"
+            em1!("KVALS", tlist!(vt3))
+            tem tlist!(vt3)
+        em!("KCLEAR")
+        tem 4
+
+    olo korlit!(nd Node, want tal) ru tal
+        ven n : nd.kids.lar / 2
+        zo want >= 0 ek tk[want] = "map"
+            pas i ov 0 tai n
+                ctx : "a key"
+                conv!(nd.kids[2 * i], tky[want])
+                ctx : "a kor value"
+                conv!(nd.kids[2 * i + 1], tel[want])
+                ln : nd.line
+                copyif!(tel[want])
+            ln : nd.line
+            em2!("KNEW", n, want)
+            tem want
+        zo n = 0 ka drun mis(nd.line, nd.col, "can't tell what [[->]] holds here — give it a type, like ven m [[ser -> tal]] : [[->]]")
+        sil kt : -1
+        sil vt2 : -1
+        pas i ov 0 tai n
+            ven a : strip!(ex!(nd.kids[2 * i], -1))
+            zo kt < 0
+                kt : a
+            zal
+                kt : unify!(kt, a, nd.kids[2 * i], "a kor's keys")
+            ven b : ex!(nd.kids[2 * i + 1], -1)
+            ln : nd.line
+            copyif!(b)
+            zo vt2 < 0
+                vt2 : b
+            zal
+                vt2 : unify!(vt2, b, nd.kids[2 * i + 1], "a kor's values")
+        zo kt =/= 0 ek kt =/= 2 ek kt =/= 3 ka drun mis(nd.line, nd.col, "a kor's keys must be tal, vis or ser, not " + tkey[kt])
+        zo vt2 = 4 ka drun mis(nd.line, nd.col, "a kor can't hold nothing")
+        ven mt : tmap!(kt, vt2)
+        ln : nd.line
+        em2!("KNEW", n, mt)
+        tem mt
+
+    ~ [[item pas x ov xs zo test]] builds a list (or, with key -> value, a kor) with loops
+    olo gather!(nd Node, want tal) ru tal
+        ven ismap : nd.n = 1
+        ven first : zo ismap ka 2 zal 1
+        ven slot : newslot!("_gather")
+        ln : nd.line
+        ven at : em2!(zo ismap ka "KNEW" zal "LIST", 0, 0)
+        em1!("STORE", slot)
+        gslot.pon(slot)
+        gel.pon(-1)
+        gkt.pon(-1)
+        gmap.pon(ismap)
+        gwant.pon(want)
+        gnode.pon(nd)
+        sil inner : Node(k: "gpush", line: nd.line, col: nd.col)
+        sil ci : nd.kids.lar - 1
+        lum ci >= first
+            ven cl : nd.kids[ci]
+            sil body : inner
+            zo cl.kids[1].k =/= "none"
+                body : Node(k: "zo", line: cl.line, col: cl.col, kids: [cl.kids[1], Node(k: "block", line: cl.line, col: cl.col, kids: [inner]), Node(k: "none")])
+            ven pn : cl.kids[0]
+            ven ks [Node] : []
+            pas kk ov pn.kids
+                ks.pon(kk)
+            ks[zo pn.n >= 0 ka 3 zal 1] : Node(k: "block", line: cl.line, col: cl.col, kids: [body])
+            inner : Node(k: "pas", s: pn.s, n: pn.n, line: pn.line, col: pn.col, kids: ks)
+            ci : ci - 1
+        st!(inner)
+        ven el : gel.lez()
+        ven kt : gkt.lez()
+        gslot.lez()
+        gmap.lez()
+        gwant.lez()
+        gnode.lez()
+        ven rt : zo ismap ka tmap!(kt, el) zal tlist!(el)
+        code[at + 2] : rt
+        ln : nd.line
+        em1!("LOAD", slot)
+        tem rt
+
+    olo gpush!(nd Node)
+        ven g : gslot.lar - 1
+        ven gn : gnode[g]
+        ven w : gwant[g]
+        ln : nd.line
+        em1!("LOAD", gslot[g])
+        zo gmap[g]
+            ven wk : zo w >= 0 ek tk[w] = "map" ka tky[w] zal -1
+            ven wv : zo w >= 0 ek tk[w] = "map" ka tel[w] zal -1
+            sil kt : wk
+            zo wk >= 0
+                ctx : "a key"
+                conv!(gn.kids[0], wk)
+            zal
+                kt : strip!(ex!(gn.kids[0], -1))
+                zo kt =/= 0 ek kt =/= 2 ek kt =/= 3 ka drun mis(gn.line, gn.col, "a kor's keys must be tal, vis or ser, not " + tkey[kt])
+            sil vt2 : wv
+            zo wv >= 0
+                ctx : "a kor value"
+                conv!(gn.kids[1], wv)
+            zal
+                vt2 : strip!(ex!(gn.kids[1], -1))
+                zo vt2 = 4 ka drun mis(gn.line, gn.col, "a kor can't hold nothing")
+            ln : nd.line
+            copyif!(vt2)
+            em!("KSET")
+            gkt[g] : kt
+            gel[g] : vt2
+        zal
+            ven we : zo w >= 0 ek tk[w] = "list" ka tel[w] zal -1
+            sil et : we
+            zo we >= 0
+                ctx : "an item"
+                conv!(gn.kids[0], we)
+            zal
+                et : strip!(ex!(gn.kids[0], -1))
+                zo et = 4 ka drun mis(gn.line, gn.col, "a list can't hold nothing")
+            ln : nd.line
+            copyif!(et)
+            em3!("CALLB", bin.ken("l.add"), 2, et)
+            gel[g] : et
+
+    ~ the names an olo value uses from around it: it keeps a copy of each
+    olo freenames(nd Node, ps [ser], caps [ser])
+        zo nd.k = "name" ek vfind(nd.s) >= 0 ek na ps.kon(nd.s) ek na caps.kon(nd.s) ka caps.pon(nd.s)
+        pas kid ov nd.kids
+            freenames(kid, ps, caps)
+
+    olo newfn!() ru tal
+        ven at : oname.lar
+        oname.pon("")
+        oshort.pon("")
+        okind.pon("")
+        oparams.pon(0)
+        optypes.pon([])
+        oret.pon(4)
+        oslots.pon(0)
+        ocode.pon([])
+        olines.pon([])
+        onames.pon([])
+        tem at
+
+    ~ olo(x tal) : x * 2 — a function value. Its body is checked here to learn its type, then the
+    ~ code for it is thrown away and written later as a function of its own.
+    olo lam!(nd Node, want tal) ru tal
+        ven ps : nd.kids[0].kids
+        ven wf : zo want >= 0 ek tk[want] = "fn" ka want zal -1
+        zo wf >= 0 ek tfp[wf].lar =/= ps.lar ka drun mis(nd.line, nd.col, "this olo takes " + (ps.lar tu ser) + " value" + (zo ps.lar = 1 ka "" zal "s") + ", but one taking " + (tfp[wf].lar tu ser) + " is needed here")
+        ven pts [tal] : []
+        ven pnames [ser] : []
+        pas i, pr ov ps
+            zo pnames.kon(pr.s) ka drun mis(pr.line, pr.col, "two parameters are called '" + pr.s + "'")
+            pnames.pon(pr.s)
+            zo pr.kids[0].k =/= "none"
+                pts.pon(rtype!(pr.kids[0]))
+            zal zo wf >= 0
+                pts.pon(tfp[wf][i])
+            zal
+                drun mis(pr.line, pr.col, "give '" + pr.s + "' a type, like olo(" + pr.s + " tal) : ... — nothing here says what it takes")
+        sil wr : -1
+        zo nd.kids[1].k =/= "none"
+            wr : rtype!(nd.kids[1])
+        zal zo wf >= 0 ek tel[wf] =/= 4
+            wr : tel[wf]
+        ven caps [ser] : []
+        freenames(nd.kids[2], pnames, caps)
+        ven capt [tal] : []
+        pas c ov caps
+            capt.pon(vt[vfind(c)])
+        ~ check the body in place, then throw its code away
+        ven c0 : code.lar
+        ven s0 : snm.lar
+        ven own0 : own
+        own : -1
+        dry : dry + 1
+        push!()
+        pas i, pr ov ps
+            declare!(pr.s, pts[i], nai, ya, pr.line, pr.col)
+        sil rt : 0
+        zo wr >= 0
+            ctx : "the result of this olo"
+            rt : conv!(nd.kids[2], wr)
+        zal
+            rt : ex!(nd.kids[2], -1)
+        pop!()
+        dry : dry - 1
+        own : own0
+        lum code.lar > c0
+            code.lez()
+            lns.lez()
+        lum snm.lar > s0
+            snm.lez()
+        zo rt = 4 ka drun mis(nd.line, nd.col, "an olo value must give something back")
+        ven rett : zo wr >= 0 ka wr zal strip!(rt)
+        ven ft : tfn!(pts, rett)
+        zo dry > 0 ka tem ft
+        ven fi : newfn!()
+        lamnode.pon(nd)
+        lamfi.pon(fi)
+        lamcaps.pon(caps)
+        lamcapt.pon(capt)
+        lampts.pon(pts)
+        lamret.pon(rett)
+        ln : nd.line
+        pas c ov caps
+            ven vi : vfind(c)
+            em1!("LOAD", vs[vi])
+            copyif!(vt[vi])
+        em2!("CLOS", fi, caps.lar)
+        tem ft
+
+    olo stubfn!(t tal) ru tal
+        ven at : stubt.ken(t)
+        zo at >= 0 ka tem stubfi[at]
+        ven fi : newfn!()
+        stubt.pon(t)
+        stubfi.pon(fi)
+        tem fi
+
+    olo compilestub!(q tal)
+        ven t : stubt[q]
+        ven name : "empty " + tkey[t]
+        reset!(-1, nai, tel[t], nai, name)
+        pas i, pt ov tfp[t]
+            declare!("_" + (i tu ser), pt, nai, nai, 0, 0)
+        ven np : snm.lar
+        ln : 0
+        em1!("CONST", ktext!("this " + tkey[t] + " was never given a function"))
+        em2!("FAIL", ktext!("ArgumentError"), 1)
+        store!(stubfi[q], name, "olo", "fn", np, tfp[t], tel[t])
+
+    olo compilelam!(q tal)
+        ven nd : lamnode[q]
+        ven name : "olo on line " + (nd.line tu ser)
+        reset!(-1, nai, lamret[q], nai, name)
+        ln : nd.line
+        pas i, c ov lamcaps[q]
+            declare!(c, lamcapt[q][i], nai, nai, nd.line, nd.col)
+        ven ps : nd.kids[0].kids
+        pas i, pr ov ps
+            declare!(pr.s, lampts[q][i], nai, ya, pr.line, pr.col)
+        ven nparams : snm.lar
+        push!()
+        ctx : "the result of this olo"
+        conv!(nd.kids[2], lamret[q])
+        ln : nd.line
+        em!("RETV")
+        pop!()
+        unused!(0)
+        ven pts [tal] : []
+        pas t ov lamcapt[q]
+            pts.pon(t)
+        pas t ov lampts[q]
+            pts.pon(t)
+        store!(lamfi[q], name, "olo", "fn", nparams, pts, lamret[q])
 
     olo listlit!(nd Node, want tal) ru tal
         zo want >= 0 ek tk[want] = "list"
@@ -2774,11 +3368,15 @@ kel Gen
         ven names [ser] : []
         ven pts [tal] : []
         ven pms [vis] : []
+        ven dfs [Node] : []
         pas pr ov params.kids
             zo names.kon(pr.s) ka drun mis(pr.line, pr.col, "two parameters are called '" + pr.s + "'")
             names.pon(pr.s)
             pts.pon(rtype!(pr.kids[0]))
             pms.pon(pr.n = 1)
+            ven df : pr.kids[1]
+            zo df.k =/= "none" ek na fixedval(df) ka drun mis(df.line, df.col, "a default must be a fixed value written out, like 0, \"x\", nai or [[]]")
+            dfs.pon(df)
         ven mu : it.s.fin("!")
         zo mu ek owner < 0 ka drun mis(it.line, it.col, "only functions inside a kel can end in ! (it marks a function that changes its shape)")
         ven gv : it.kids[3]
@@ -2791,6 +3389,7 @@ kel Gen
         fpn.pon(names)
         fpm.pon(pms)
         fnode.pon(it)
+        fdf.pon(dfs)
         fseed.pon(-1)
         fuv.pon(uvs)
         pas v ov uvs
@@ -3024,12 +3623,24 @@ kel Gen
         pas fi, ow ov fown
             zo ow >= 0 ka compilefn!(fi)
         compilemain!(items)
+        sil q : 0
+        lum q < lamnode.lar
+            compilelam!(q)
+            q : q + 1
+        q : 0
+        lum q < stubt.lar
+            compilestub!(q)
+            q : q + 1
 
     olo json() ru ser
         ven ts [ser] : []
         pas i, k ov tk
             zo k = "list"
                 ts.pon("{\"k\":\"list\",\"elem\":" + (tel[i] tu ser) + "}")
+            zal zo k = "map"
+                ts.pon("{\"k\":\"map\",\"key\":" + (tky[i] tu ser) + ",\"val\":" + (tel[i] tu ser) + "}")
+            zal zo k = "fn"
+                ts.pon("{\"k\":\"fn\",\"params\":[[" + tfp[i].jun(",") + "]],\"ret\":" + (tel[i] tu ser) + "}")
             zal zo k = "shape"
                 ven si : tsh[i]
                 ven fs [ser] : []
@@ -3043,7 +3654,7 @@ kel Gen
         ven fns [ser] : []
         pas i, nm ov oname
             fns.pon("{\"name\":" + jq(nm) + ",\"short\":" + jq(oshort[i]) + ",\"kind\":" + jq(okind[i]) + ",\"params\":" + (oparams[i] tu ser) + ",\"slots\":" + (oslots[i] tu ser) + ",\"code\":[[" + ocode[i].jun(",") + "]],\"lines\":[[" + olines[i].jun(",") + "]],\"names\":[[" + jqs(onames[i]) + "]],\"ptypes\":[[" + optypes[i].jun(",") + "]],\"ret\":" + (oret[i] tu ser) + "}")
-        tem "{\"magic\":\"indigent-seed\",\"version\":3,\"needs\":[[" + needs() + "]],\"types\":[[" + ts.jun(",") + "]],\"consts\":[[" + cv.jun(",") + "]],\"fns\":[[" + fns.jun(",") + "]]}"
+        tem "{\"magic\":\"indigent-seed\",\"version\":4,\"needs\":[[" + needs() + "]],\"types\":[[" + ts.jun(",") + "]],\"consts\":[[" + cv.jun(",") + "]],\"fns\":[[" + fns.jun(",") + "]]}"
 
 ~ ---------------------------------------------------------------- run
 

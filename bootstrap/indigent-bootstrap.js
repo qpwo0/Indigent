@@ -1885,13 +1885,13 @@
             case GETF: stack.push(stack.pop()[code[pc + 1]]); pc += 2; break;
             case SETF: { const v = stack.pop(); stack.pop()[code[pc + 1]] = v; pc += 2; break; }
             case GETI: {
-              const i = stack.pop(), o = stack.pop();
-              if (i < 0 || i >= o.length) bad("IndexError", `index ${i} is outside the ${what(o)} (size ${o.length})`);
+              const i0 = stack.pop(), o = stack.pop(), i = i0 < 0 ? i0 + o.length : i0;
+              if (i < 0 || i >= o.length) bad("IndexError", `index ${i0} is outside the ${what(o)} (size ${o.length})`);
               stack.push(o[i]); pc += 1; break;
             }
             case SETI: {
-              const v = stack.pop(), i = stack.pop(), o = stack.pop();
-              if (i < 0 || i >= o.length) bad("IndexError", `index ${i} is outside the list (size ${o.length})`);
+              const v = stack.pop(), i0 = stack.pop(), o = stack.pop(), i = i0 < 0 ? i0 + o.length : i0;
+              if (i < 0 || i >= o.length) bad("IndexError", `index ${i0} is outside the list (size ${o.length})`);
               o[i] = v; pc += 1; break;
             }
             case LEN: stack.push(stack.pop().length); pc += 1; break;

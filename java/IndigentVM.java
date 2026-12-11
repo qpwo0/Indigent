@@ -44,10 +44,12 @@ public final class IndigentVM {
   }
 
   // ===================================================================== seeds
-  static final class TypeD { String k, unit; int elem = -1; String name; String[] fieldNames; int[] fieldTypes; }
+  static final class TypeD { String k, unit; int elem = -1, key = -1, val = -1, ret = -1; String name; String[] fieldNames; int[] fieldTypes, params; }
+  // a function value: which function, and the values it keeps from where it was made
+  static final class Clo { final int fi; final Object[] caps; Clo(int fi, Object[] caps) { this.fi = fi; this.caps = caps; } }
   static final class Fn { String name, shortName, kind; int params, slots, ret; int[] code, lines, ptypes; String[] names; }
   static final class Seed { List<String> needs; TypeD[] types; Object[] consts; Fn[] fns; }
-  static final int SEED_VERSION = 3, MAX_DEPTH = 10000;
+  static final int SEED_VERSION = 4, MAX_DEPTH = 10000;
   // Everything a program can do outside its own memory is an ability it must list in its seed and the
   // host must grant. Nothing is granted by default, and a seed naming an ability this VM doesn't know
   // is refused, so new abilities can be added later without old VMs granting them by accident.
@@ -62,14 +64,17 @@ public final class IndigentVM {
     "ADDI", "SUBI", "MULI", "DIVI", "MODI", "NEGI", "ADDR", "SUBR", "MULR", "DIVR", "MODR", "NEGR",
     "CONCAT", "LT", "LE", "GT", "GE", "EQ", "NE", "EQD", "NED", "NOT", "JMP", "JF", "JT", "JFK", "JTK",
     "CALL", "RET", "RETV", "CALLB", "STR", "STRN", "LIST", "MAKE", "COPY", "SETALL", "FILL",
-    "SAY", "WRITE", "TOINT", "PARSEI", "PARSER", "FAIL", "STEPCHK", "RANGETEST" };
+    "SAY", "WRITE", "TOINT", "PARSEI", "PARSER", "FAIL", "STEPCHK", "RANGETEST",
+    "KNEW", "KGET", "KSET", "KHAS", "KDEL", "KKEYS", "KVALS", "KGETOR", "KCLEAR", "CLOS", "CALLV" };
   static final int[] ARITY = { 0, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 2, 0, 0, 3, 1, 1, 2, 2, 1, 0, 1, 0, 0, 0, 0, 0, 2, 0, 4 };
+    0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 2, 0, 0, 3, 1, 1, 2, 2, 1, 0, 1, 0, 0, 0, 0, 0, 2, 0, 4,
+    2, 0, 0, 0, 0, 1, 1, 0, 0, 2, 1 };
   static final int HALT = 0, CONST = 1, INT = 2, POP = 3, DUP = 4, DUP2 = 5, LOAD = 6, STORE = 7, GETF = 8, SETF = 9, GETI = 10, SETI = 11,
     LEN = 12, SLICE = 13, ADDI = 14, SUBI = 15, MULI = 16, DIVI = 17, MODI = 18, NEGI = 19, ADDR = 20, SUBR = 21, MULR = 22, DIVR = 23,
     MODR = 24, NEGR = 25, CONCAT = 26, LT = 27, LE = 28, GT = 29, GE = 30, EQ = 31, NE = 32, EQD = 33, NED = 34, NOT = 35, JMP = 36,
     JF = 37, JT = 38, JFK = 39, JTK = 40, CALL = 41, RET = 42, RETV = 43, CALLB = 44, STR = 45, STRN = 46, LIST = 47, MAKE = 48,
-    COPY = 49, SETALL = 50, FILL = 51, SAY = 52, WRITE = 53, TOINT = 54, PARSEI = 55, PARSER = 56, FAIL = 57, STEPCHK = 58, RANGETEST = 59;
+    COPY = 49, SETALL = 50, FILL = 51, SAY = 52, WRITE = 53, TOINT = 54, PARSEI = 55, PARSER = 56, FAIL = 57, STEPCHK = 58, RANGETEST = 59,
+    KNEW = 60, KGET = 61, KSET = 62, KHAS = 63, KDEL = 64, KKEYS = 65, KVALS = 66, KGETOR = 67, KCLEAR = 68, CLOS = 69, CALLV = 70;
   static final String[] BUILTINS = { "io.input", "math.sqrt", "math.floor", "math.ceil", "math.round", "math.pow", "math.absi", "math.absr",
     "math.maxi", "math.mini", "math.maxr", "math.minr", "s.upper", "s.lower", "s.trim", "s.has", "s.starts", "s.ends", "s.find", "s.replace",
     "s.repeat", "s.split", "l.has", "l.find", "l.join", "l.add", "l.insert", "l.remove", "l.pop", "l.clear", "l.reversed", "l.sorted",
@@ -256,6 +261,18 @@ public final class IndigentVM {
         Object e = d.get("elem");
         if (!isT.test(e)) throw broken("type " + i + " has a bad item type");
         t.k = "list"; t.elem = iv(e);
+      } else if ("map".equals(k)) {
+        Object ky = d.get("key"), v = d.get("val");
+        if (!isT.test(ky) || !isT.test(v)) throw broken("type " + i + " is a bad kor");
+        t.k = "map"; t.key = iv(ky); t.val = iv(v);
+      } else if ("fn".equals(k)) {
+        Object ps = d.get("params"), r = d.get("ret");
+        boolean ok = ps instanceof List && ((List<Object>) ps).size() <= L_PARAMS && isT.test(r);
+        if (ok) for (Object o2 : (List<Object>) ps) if (!isT.test(o2)) ok = false;
+        if (!ok) throw broken("type " + i + " is a bad function type");
+        List<Object> pl = (List<Object>) ps;
+        t.k = "fn"; t.ret = iv(r); t.params = new int[pl.size()];
+        for (int q = 0; q < pl.size(); q++) t.params[q] = iv(pl.get(q));
       } else if ("shape".equals(k)) {
         Object name = d.get("name"), fields = d.get("fields");
         if (!(name instanceof String) || ((String) name).length() > 200 || !(fields instanceof List) || ((List<Object>) fields).size() > 4096) throw broken("type " + i + " is a bad kel");
@@ -273,7 +290,7 @@ public final class IndigentVM {
     }
     // A kel may hold a list of itself (a tree), but no kel may hold itself directly, and no list
     // may be a list of itself: such values would be infinitely big.
-    for (String kind : new String[] { "shape", "list" }) {
+    for (String kind : new String[] { "shape", "list", "map", "fn" }) {
       byte[] st = new byte[nT];
       for (int s0 = 0; s0 < nT; s0++) {
         ArrayDeque<int[]> stack = new ArrayDeque<>();
@@ -287,20 +304,41 @@ public final class IndigentVM {
         }
       }
     }
-    // lists of lists may nest at most 64 deep
+    // A list, kor or function type may not contain itself except through a kel, may nest at most 64
+    // deep, and its written form is capped, so checking it can never take more than a little time.
     int[] ld = new int[nT];
-    for (int i = 0; i < nT; i++) {
-      ArrayList<Integer> chain = new ArrayList<>();
-      int j = i;
-      while ("list".equals(types[j].k) && ld[j] == 0) { chain.add(j); j = types[j].elem; }
-      int dd = "list".equals(types[j].k) ? ld[j] : 0;
-      for (int c = chain.size() - 1; c >= 0; c--) ld[chain.get(c)] = ++dd;
-      if (ld[i] > 64) throw broken("type " + i + " is nested too deeply");
+    double[] rl = new double[nT];
+    byte[] seen = new byte[nT];
+    for (int s0 = 0; s0 < nT; s0++) {
+      if (seen[s0] != 0) continue;
+      ArrayDeque<int[]> stack = new ArrayDeque<>();
+      stack.addLast(new int[] { s0, 0 });
+      seen[s0] = 1;
+      while (!stack.isEmpty()) {
+        int[] top = stack.peekLast();
+        int i = top[0];
+        int[] kids = inside(types[i]);
+        if (top[1] < kids.length) {
+          int j = kids[top[1]++];
+          if (seen[j] == 1) throw broken("type " + j + " contains itself");
+          if (seen[j] == 0) { seen[j] = 1; stack.addLast(new int[] { j, 0 }); }
+          continue;
+        }
+        stack.pollLast();
+        seen[i] = 2;
+        int dd = 0;
+        double nn = "shape".equals(types[i].k) ? 2 + String.valueOf(i).length() : 1;
+        if (kids.length > 0) { nn = 3 + kids.length; for (int j : kids) { dd = Math.max(dd, ld[j]); nn += rl[j]; } dd += 1; }
+        ld[i] = dd; rl[i] = nn;
+        if (dd > 64) throw broken("type " + i + " is nested too deeply");
+        if (nn > 16384) throw broken("type " + i + " is too big");
+      }
     }
     for (int i = 0; i < nT; i++) {
       TypeD d = types[i];
-      int[] inner = "list".equals(d.k) ? new int[] { d.elem } : "shape".equals(d.k) ? d.fieldTypes : new int[0];
+      int[] inner = "list".equals(d.k) ? new int[] { d.elem } : "map".equals(d.k) ? new int[] { d.key, d.val } : "fn".equals(d.k) ? d.params : "shape".equals(d.k) ? d.fieldTypes : new int[0];
       for (int j : inner) if ("nothing".equals(types[j].k)) throw broken("type " + i + " holds nothing");
+      if ("map".equals(d.k)) { String kk = types[d.key].k; if (!kk.equals("int") && !kk.equals("bool") && !kk.equals("text")) throw broken("type " + i + " is a kor whose keys aren't tal, vis or ser"); }
     }
     String[] REP = new String[nT];
     for (int i = 0; i < nT; i++) rep(types, REP, i);
@@ -379,7 +417,32 @@ public final class IndigentVM {
   }
   static int[] edgesOf(TypeD d, String kind) {
     if (!kind.equals(d.k)) return new int[0];
-    return "list".equals(kind) ? new int[] { d.elem } : d.fieldTypes;
+    return "shape".equals(kind) ? d.fieldTypes : inside(d);
+  }
+  // the types a list, kor or function type is made of (a kel is named, so it stops the chain)
+  static int[] inside(TypeD d) {
+    switch (d.k) {
+      case "list": return new int[] { d.elem };
+      case "map": return new int[] { d.key, d.val };
+      case "fn": { int[] r = Arrays.copyOf(d.params, d.params.length + 1); r[d.params.length] = d.ret; return r; }
+      default: return new int[0];
+    }
+  }
+  static boolean isMapR(String r) { return r.startsWith("K("); }
+  static boolean isFnR(String r) { return r.startsWith("F("); }
+  static boolean holdsFn(String r) { return r.contains("F("); }
+  // splits r's inside at the given marks, skipping anything in brackets
+  static ArrayList<String> splitTop(String r, String marks) {
+    ArrayList<String> out = new ArrayList<>();
+    int depth = 0, from = 2;
+    for (int i = 2; i < r.length() - 1; i++) {
+      char ch = r.charAt(i);
+      if (ch == '(') depth++;
+      else if (ch == ')') depth--;
+      else if (depth == 0 && marks.indexOf(ch) >= 0) { out.add(r.substring(from, i)); from = i + 1; }
+    }
+    out.add(r.substring(from, r.length() - 1));
+    return out;
   }
   static String rep(TypeD[] types, String[] REP, int i) {
     if (REP[i] != null) return REP[i];
@@ -387,6 +450,13 @@ public final class IndigentVM {
     String r;
     switch (d.k) {
       case "list": r = "L(" + rep(types, REP, d.elem) + ")"; break;
+      case "map": r = "K(" + rep(types, REP, d.key) + "|" + rep(types, REP, d.val) + ")"; break;
+      case "fn": {
+        StringBuilder b = new StringBuilder("F(");
+        for (int q = 0; q < d.params.length; q++) { if (q > 0) b.append(','); b.append(rep(types, REP, d.params[q])); }
+        r = b.append('>').append(rep(types, REP, d.ret)).append(')').toString();
+        break;
+      }
       case "shape": r = "S" + i; break;
       case "int": r = "I"; break;
       case "real": r = "R"; break;
@@ -458,7 +528,7 @@ public final class IndigentVM {
         }
         case GETI: { want(st, "I", w); String o = pop(st, w); if ("T".equals(o)) push(st, "T", w); else if (isListR(o)) push(st, elemOf(o), w); else throw broken(w + "can't index " + o); break; }
         case SETI: { String v = pop(st, w); want(st, "I", w); String o = pop(st, w); if (!isListR(o) || !fits(v, elemOf(o))) throw broken(w + "a list item gets the wrong kind of value"); break; }
-        case LEN: { String o = pop(st, w); if (!"T".equals(o) && !isListR(o)) throw broken(w + o + " has no size"); push(st, "I", w); break; }
+        case LEN: { String o = pop(st, w); if (!"T".equals(o) && !isListR(o) && !isMapR(o)) throw broken(w + o + " has no size"); push(st, "I", w); break; }
         case SLICE: { want(st, "I", w); want(st, "I", w); String o = pop(st, w); typ(b, types, w); if (!"T".equals(o) && !(isListR(o) && REP[b].equals(o))) throw broken(w + "a slice's type doesn't match its value"); push(st, o, w); break; }
         case ADDI: case SUBI: case MULI: case DIVI: case MODI: want(st, "I", w); want(st, "I", w); push(st, "I", w); break;
         case NEGI: want(st, "I", w); push(st, "I", w); break;
@@ -467,7 +537,7 @@ public final class IndigentVM {
         case CONCAT: want(st, "T", w); want(st, "T", w); push(st, "T", w); break;
         case LT: case LE: case GT: case GE: { String y = pop(st, w), x = pop(st, w); if (!((numr(x) && numr(y)) || ("T".equals(x) && "T".equals(y)))) throw broken(w + "can't order " + x + " and " + y); push(st, "B", w); break; }
         case EQ: case NE: { String y = pop(st, w), x = pop(st, w); if (!((numr(x) && numr(y)) || (x.equals(y) && ("T".equals(x) || "B".equals(x))))) throw broken(w + "can't compare " + x + " and " + y); push(st, "B", w); break; }
-        case EQD: case NED: { String r = REP[typ(a, types, w)]; if ("N".equals(r)) throw broken(w + "can't compare nothing"); want(st, r, w); want(st, r, w); push(st, "B", w); break; }
+        case EQD: case NED: { String r = REP[typ(a, types, w)]; if ("N".equals(r)) throw broken(w + "can't compare nothing"); if (holdsFn(r)) throw broken(w + "functions can't be compared"); want(st, r, w); want(st, r, w); push(st, "B", w); break; }
         case NOT: want(st, "B", w); push(st, "B", w); break;
         case JMP: enterV(a, st, pc, states, work, start, where0); falls = false; break;
         case JF: case JT: want(st, "B", w); enterV(a, st, pc, states, work, start, where0); break;
@@ -497,6 +567,7 @@ public final class IndigentVM {
             if (!isListR(L)) throw broken(w + nm + " needs a list");
             String e = elemOf(L);
             if (et == -1 || !REP[et].equals(e)) throw broken(w + nm + " is told the wrong item type");
+            if ((nm.equals("l.has") || nm.equals("l.find")) && holdsFn(e)) throw broken(w + "functions can't be compared");
             String res;
             switch (nm) {
               case "l.has": if (!fits(args[1], e)) throw broken(w + "wrong kind of item"); res = "B"; break;
@@ -551,6 +622,64 @@ public final class IndigentVM {
           for (int x : new int[] { a, b, c }) { String v = st.l[slot(f, x, w)]; if (!"I".equals(v)) throw broken(w + "slot " + x + " must hold a tal here"); }
           push(st, "B", w);
           break;
+        case KNEW: {
+          String r = REP[typ(b, types, w)];
+          if (!isMapR(r)) throw broken(w + "KNEW needs a kor type");
+          if (a < 0 || 2L * a > st.s.size()) throw broken(w + "KNEW takes more items than the stack has");
+          ArrayList<String> kv = splitTop(r, "|");
+          for (int i = 0; i < a; i++) { want(st, kv.get(1), w); want(st, kv.get(0), w); }
+          push(st, r, w);
+          break;
+        }
+        case KGET: case KHAS: case KDEL: {
+          String k = pop(st, w), m = pop(st, w);
+          if (!isMapR(m)) throw broken(w + "expected a kor but the stack has " + m);
+          ArrayList<String> kv = splitTop(m, "|");
+          if (!fits(k, kv.get(0))) throw broken(w + "a kor gets the wrong kind of key");
+          if (op == KGET) push(st, kv.get(1), w); else if (op == KHAS) push(st, "B", w);
+          break;
+        }
+        case KSET: case KGETOR: {
+          String v = pop(st, w), k = pop(st, w), m = pop(st, w);
+          if (!isMapR(m)) throw broken(w + "expected a kor but the stack has " + m);
+          ArrayList<String> kv = splitTop(m, "|");
+          if (!fits(k, kv.get(0)) || !fits(v, kv.get(1))) throw broken(w + "a kor gets the wrong kind of key or value");
+          if (op == KGETOR) push(st, kv.get(1), w);
+          break;
+        }
+        case KKEYS: case KVALS: {
+          String m = pop(st, w);
+          if (!isMapR(m)) throw broken(w + "expected a kor but the stack has " + m);
+          ArrayList<String> kv = splitTop(m, "|");
+          String r = REP[typ(a, types, w)];
+          if (!r.equals("L(" + (op == KKEYS ? kv.get(0) : kv.get(1)) + ")")) throw broken(w + (op == KKEYS ? "KKEYS" : "KVALS") + " is told the wrong list type");
+          push(st, r, w);
+          break;
+        }
+        case KCLEAR: { String m = pop(st, w); if (!isMapR(m)) throw broken(w + "expected a kor but the stack has " + m); break; }
+        case CLOS: {
+          if (a < 1 || a >= fns.length || !"fn".equals(fns[a].kind)) throw broken(w + "function " + a + " can't be used as a value");
+          Fn g = fns[a];
+          if (b < 0 || b > g.params) throw broken(w + "CLOS keeps more values than the function takes");
+          for (int i = b - 1; i >= 0; i--) want(st, REP[g.ptypes[i]], w);
+          StringBuilder r = new StringBuilder("F(");
+          for (int i = b; i < g.params; i++) { if (i > b) r.append(','); r.append(REP[g.ptypes[i]]); }
+          push(st, r.append('>').append(REP[g.ret]).append(')').toString(), w);
+          break;
+        }
+        case CALLV: {
+          if (a < 0 || a > L_PARAMS || a + 1 > st.s.size()) throw broken(w + "CALLV takes more values than the stack has");
+          String fr = st.s.get(st.s.size() - 1 - a);
+          if (!isFnR(fr)) throw broken(w + "expected a function but the stack has " + fr);
+          ArrayList<String> p = splitTop(fr, ",>");
+          String ret = p.remove(p.size() - 1);
+          if (p.size() == 1 && p.get(0).isEmpty()) p.clear();
+          if (p.size() != a) throw broken(w + "this function takes " + p.size() + " values, not " + a);
+          for (int i = a - 1; i >= 0; i--) want(st, p.get(i), w);
+          pop(st, w);
+          if (!"N".equals(ret)) push(st, ret, w);
+          break;
+        }
         default: throw broken(w + "unknown instruction " + op);
       }
       if (falls) { if (next >= n) throw broken(w + "the code can run past its end"); enterV(next, st, pc, states, work, start, where0); }
@@ -625,6 +754,14 @@ public final class IndigentVM {
     TypeD d = types[id];
     switch (d.k) {
       case "list": return "[" + typeName(types, d.elem) + "]";
+      case "map": return "[" + typeName(types, d.key) + " -> " + typeName(types, d.val) + "]";
+      case "fn": {
+        StringBuilder b = new StringBuilder("olo(");
+        for (int i = 0; i < d.params.length; i++) { if (i > 0) b.append(", "); b.append(typeName(types, d.params[i])); }
+        b.append(')');
+        if (!"nothing".equals(types[d.ret].k)) b.append(" ru ").append(typeName(types, d.ret));
+        return b.toString();
+      }
       case "shape": return d.name;
       case "int": return d.unit == null ? "tal" : "tal " + d.unit;
       case "real": return d.unit == null ? "dek" : "dek " + d.unit;
@@ -668,6 +805,23 @@ public final class IndigentVM {
         }
         return b.append(')').toString();
       }
+      case "map": {
+        Map<Object, Object> m = (Map<Object, Object>) v;
+        if (m.isEmpty()) return "[->]";
+        StringBuilder b = new StringBuilder("[");
+        long n = 2;
+        boolean firstP = true;
+        for (Map.Entry<Object, Object> e : m.entrySet()) {
+          String p = fmtV(types, d.key, e.getKey(), true, depth + 1) + " -> " + fmtV(types, d.val, e.getValue(), true, depth + 1);
+          n += p.length() + 2;
+          if (n > MAX_TEXT) throw tooLong();
+          if (!firstP) b.append(", ");
+          firstP = false;
+          b.append(p);
+        }
+        return b.append(']').toString();
+      }
+      case "fn": return "<" + typeName(types, id) + ">";
     }
     return "?";
   }
@@ -693,6 +847,11 @@ public final class IndigentVM {
       for (int i = 0; i < o.length; i++) r[i] = cloneV(types, d.fieldTypes[i], o[i], depth + 1);
       return r;
     }
+    if ("map".equals(d.k)) {
+      LinkedHashMap<Object, Object> r = new LinkedHashMap<>();
+      for (Map.Entry<Object, Object> e : ((Map<Object, Object>) v).entrySet()) r.put(e.getKey(), cloneV(types, d.val, e.getValue(), depth + 1));
+      return r;
+    }
     return v;
   }
   static boolean eqV(TypeD[] types, int id, Object a, Object b) { return eqV(types, id, a, b, 0); }
@@ -712,6 +871,13 @@ public final class IndigentVM {
       for (int i = 0; i < d.fieldTypes.length; i++) if (!eqV(types, d.fieldTypes[i], x[i], y[i], depth + 1)) return false;
       return true;
     }
+    if ("map".equals(d.k)) {
+      if (a == b) return true;
+      Map<Object, Object> x = (Map<Object, Object>) a, y = (Map<Object, Object>) b;
+      if (x.size() != y.size()) return false;
+      for (Map.Entry<Object, Object> e : x.entrySet()) if (!y.containsKey(e.getKey()) || !eqV(types, d.val, e.getValue(), y.get(e.getKey()), depth + 1)) return false;
+      return true;
+    }
     return same(a, b);
   }
   // how many items v holds, counting nested lists and kels, stopping once past cap
@@ -721,6 +887,7 @@ public final class IndigentVM {
     TypeD d = types[id];
     if ("list".equals(d.k)) { List<Object> xs = (List<Object>) v; long n = xs.size(); for (int i = 0; i < xs.size() && n <= cap; i++) n += cellsOf(types, d.elem, xs.get(i), cap - n, depth + 1); return n; }
     if ("shape".equals(d.k)) { Object[] o = (Object[]) v; long n = 1; for (int i = 0; i < d.fieldTypes.length && n <= cap; i++) n += cellsOf(types, d.fieldTypes[i], o[i], cap - n, depth + 1); return n; }
+    if ("map".equals(d.k)) { Map<Object, Object> m = (Map<Object, Object>) v; long n = 2L * m.size(); for (Object x : m.values()) { if (n > cap) break; n += cellsOf(types, d.val, x, cap - n, depth + 1); } return n; }
     return 1;
   }
   static boolean same(Object a, Object b) {
@@ -794,7 +961,15 @@ public final class IndigentVM {
     }
   }
   static String what(Object o) { return o instanceof String ? "text" : "list"; }
-  static int size(Object o) { return o instanceof String ? ((String) o).length() : ((List<?>) o).size(); }
+  static int size(Object o) { return o instanceof String ? ((String) o).length() : o instanceof Map ? ((Map<?, ?>) o).size() : ((List<?>) o).size(); }
+  // kor keys: a tal is kept as a plain whole number, so 0 and -0 are one key
+  static Object key(Object k) { return k instanceof Double && (Double) k == 0 ? (Object) 0.0 : k; }
+  static String keyText(Object k) {
+    if (k instanceof String) { String s = (String) k; return quote(s.length() > 200 ? s.substring(0, 200) + "…" : s); }
+    if (k instanceof Boolean) return (Boolean) k ? "ya" : "nai";
+    return n((Double) k);
+  }
+  static IndigentError noKey(Object k) { return rt("KeyError", "the kor has no key " + keyText(k)); }
   static int cmp(Object a, Object b) {
     if (a instanceof Double) { double x = (Double) a, y = (Double) b; return x < y ? -1 : x > y ? 1 : 0; }
     int c = ((String) a).compareTo((String) b);
@@ -959,18 +1134,20 @@ public final class IndigentVM {
           case GETF: st[sp - 1] = ((Object[]) st[sp - 1])[code[pc + 1]]; pc += 2; break;
           case SETF: { Object v = st[--sp]; ((Object[]) st[--sp])[code[pc + 1]] = v; pc += 2; break; }
           case GETI: {
-            double i = (Double) st[--sp];
+            double i0 = (Double) st[--sp];
             Object o = st[--sp];
             int len = size(o);
-            if (i < 0 || i >= len) throw rt("IndexError", "index " + n(i) + " is outside the " + what(o) + " (size " + len + ")");
+            double i = i0 < 0 ? i0 + len : i0;
+            if (i < 0 || i >= len) throw rt("IndexError", "index " + n(i0) + " is outside the " + what(o) + " (size " + len + ")");
             st[sp++] = o instanceof String ? String.valueOf(((String) o).charAt((int) i)) : ((List<Object>) o).get((int) i);
             pc += 1; break;
           }
           case SETI: {
             Object v = st[--sp];
-            double i = (Double) st[--sp];
+            double i0 = (Double) st[--sp];
             List<Object> o = (List<Object>) st[--sp];
-            if (i < 0 || i >= o.size()) throw rt("IndexError", "index " + n(i) + " is outside the list (size " + o.size() + ")");
+            double i = i0 < 0 ? i0 + o.size() : i0;
+            if (i < 0 || i >= o.size()) throw rt("IndexError", "index " + n(i0) + " is outside the list (size " + o.size() + ")");
             o.set((int) i, v);
             pc += 1; break;
           }
@@ -1120,6 +1297,71 @@ public final class IndigentVM {
             st[sp++] = s > 0 ? (incl ? i <= h : i < h) : (incl ? i >= h : i > h);
             pc += 5; break;
           }
+          case KNEW: {
+            int k = code[pc + 1];
+            LinkedHashMap<Object, Object> m = new LinkedHashMap<>();
+            int base = sp - 2 * k;
+            for (int i = 0; i < k; i++) m.put(key(st[base + 2 * i]), st[base + 2 * i + 1]);
+            for (int i = base; i < sp; i++) st[i] = null;
+            sp = base;
+            st[sp++] = m; pc += 3; break;
+          }
+          case KGET: {
+            Object k = key(st[--sp]);
+            Map<Object, Object> m = (Map<Object, Object>) st[--sp];
+            if (!m.containsKey(k)) throw noKey(k);
+            st[sp++] = m.get(k); pc += 1; break;
+          }
+          case KSET: {
+            Object v = st[--sp], k = key(st[--sp]);
+            Map<Object, Object> m = (Map<Object, Object>) st[--sp];
+            if (!m.containsKey(k) && m.size() >= MAX_LIST) throw rt("OutOfMemoryError", "this kor would be too big (over 16777216 keys)");
+            m.put(k, v); pc += 1; break;
+          }
+          case KHAS: { Object k = key(st[--sp]); st[sp - 1] = ((Map<Object, Object>) st[sp - 1]).containsKey(k); pc += 1; break; }
+          case KDEL: {
+            Object k = key(st[--sp]);
+            Map<Object, Object> m = (Map<Object, Object>) st[--sp];
+            if (!m.containsKey(k)) throw noKey(k);
+            m.remove(k); pc += 1; break;
+          }
+          case KKEYS: case KVALS: {
+            Map<Object, Object> m = (Map<Object, Object>) st[--sp];
+            spend(m.size());
+            ArrayList<Object> r = new ArrayList<>(code[pc] == KKEYS ? m.keySet() : m.values());
+            TypeD d = types[code[pc + 1]];
+            if ("shape".equals(types[d.elem].k)) for (int i = 0; i < r.size(); i++) r.set(i, copyV(types, d.elem, r.get(i)));
+            st[sp++] = r; pc += 2; break;
+          }
+          case KGETOR: {
+            Object dflt = st[--sp], k = key(st[--sp]);
+            Map<Object, Object> m = (Map<Object, Object>) st[--sp];
+            st[sp++] = m.containsKey(k) ? m.get(k) : dflt; pc += 1; break;
+          }
+          case KCLEAR: ((Map<Object, Object>) st[--sp]).clear(); pc += 1; break;
+          case CLOS: {
+            int k = code[pc + 2];
+            Object[] caps = new Object[k];
+            for (int i = k - 1; i >= 0; i--) caps[i] = st[--sp];
+            st[sp++] = new Clo(code[pc + 1], caps); pc += 3; break;
+          }
+          case CALLV: {
+            int k = code[pc + 1];
+            Object[] args = new Object[k];
+            for (int i = k - 1; i >= 0; i--) args[i] = st[--sp];
+            Clo fv = (Clo) st[--sp];
+            Fn callee = fns[fv.fi];
+            if (frames.size() > MAX_DEPTH) throw rt("StackOverflowError", "calls went too deep in '" + callee.shortName + "' — is a stopping case missing?");
+            Object[] nl = new Object[callee.slots];
+            int c = fv.caps.length;
+            System.arraycopy(fv.caps, 0, nl, 0, c);
+            System.arraycopy(args, 0, nl, c, k);
+            frame.pc = pc + 2;
+            frame = new Frame(callee, nl, fn.lines[at]);
+            frames.add(frame);
+            fn = callee; code = fn.code; locals = nl; pc = 0;
+            break;
+          }
           default: throw new IllegalStateException("unknown instruction " + code[pc] + " at " + pc + " in " + fn.name);
         }
       }
@@ -1160,6 +1402,10 @@ public final class IndigentVM {
           case CALL: arg = seed.fns[a[0]].name + "  (" + a[1] + " in)"; break;
           case CALLB: arg = BUILTINS[a[0]] + "  (" + a[1] + " in)"; break;
           case LIST: arg = a[0] + " items  " + typeName(seed.types, a[1]); break;
+          case KNEW: arg = a[0] + " pairs  " + typeName(seed.types, a[1]); break;
+          case KKEYS: case KVALS: arg = typeName(seed.types, a[0]); break;
+          case CLOS: arg = seed.fns[a[0]].name + "  (keeps " + a[1] + ")"; break;
+          case CALLV: arg = "(" + a[0] + " in)"; break;
           case MAKE: arg = typeName(seed.types, a[0]) + "  (" + a[1] + " fields)"; break;
           case FAIL: arg = seed.consts[a[0]] + (a[1] != 0 ? "  (blames the caller)" : ""); break;
           case RANGETEST: arg = f.names[a[0]] + " " + (a[3] != 0 ? ".." : "..<") + " " + f.names[a[1]] + " by " + f.names[a[2]]; break;
@@ -1187,7 +1433,7 @@ public final class IndigentVM {
   // ===================================================================== host
   static final Map<String, String> KIND_TEXT = new HashMap<>();
   static {
-    String[][] k = { { "IndexError", "out of range" }, { "OverflowError", "too big" }, { "DivideByZeroError", "division by zero" },
+    String[][] k = { { "KeyError", "no such key" }, { "IndexError", "out of range" }, { "OverflowError", "too big" }, { "DivideByZeroError", "division by zero" },
       { "ParseError", "not a number" }, { "NeedsError", "broken nis" }, { "GivesError", "broken tov" }, { "FailError", "drun" },
       { "CheckError", "failed vok" }, { "StackOverflowError", "too deep" }, { "EmptyListError", "empty list" },
       { "ArgumentError", "bad value" }, { "OutOfMemoryError", "out of memory" }, { "RangeError", "outside its range" }, { "InternalError", "VM fault" }, { "SeedError", "broken seed" }, { "StepLimit", "too many steps" } };

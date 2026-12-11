@@ -5,7 +5,9 @@
 // All three must print exactly the same output and stop with exactly the same error. A difference
 // means one of them computes something wrong: the kind of bug automated, AI-driven testing finds at
 // scale, so we look for it first.
-//   node security/diff-fuzz.js [count] [seed]
+//   node security/diff-fuzz.js [count] [seed] [flex]
+// With "flex" the programs also use kors, olo values, gatherings, ov, defaults, named values and
+// positions from the end. The bootstrap compiler predates those, so then only B and C are compared.
 const fs = require("fs"), path = require("path"), cp = require("child_process");
 const root = path.join(__dirname, "..");
 const S = require(path.join(root, "indigent.js"));
@@ -13,12 +15,13 @@ const B = require(path.join(root, "bootstrap", "indigent-bootstrap.js"));
 S.useCompiler(JSON.parse(fs.readFileSync(path.join(root, "compiler.seed"), "utf8")));
 const N = +process.argv[2] || 200;
 let seed = +process.argv[3] || 7;
+const FLEX = process.argv[4] === "flex";
 const R = n => { seed = (seed * 1103515245 + 12345) % 2147483648; return seed % n; };
 const pick = xs => xs[R(xs.length)];
 
 function program() {
   const lines = [];
-  const ints = [], reals = [], texts = [], lists = [], fns = [];
+  const ints = [], reals = [], texts = [], lists = [], fns = [], kors = [], olos = [];
   let uid = 0;
   const name = p => `${p}${uid++}`;
   const intLit = () => String(pick([0, 1, 2, 3, 7, 10, 100, 2147483000, 46341, 65536]));
@@ -32,6 +35,13 @@ function program() {
       if (lists.length) opts.push(() => `${pick(lists)}[${intE(d - 1)} % 4]`);
       if (fns.length) opts.push(() => `${pick(fns)}(${intE(d - 1)}, ${intE(d - 1)})`);
       opts.push(() => `nu.ab(${intE(d - 1)})`, () => `nu.mak(${intE(d - 1)}, ${intE(d - 1)})`);
+      if (FLEX) {
+        if (lists.length) opts.push(() => `${pick(lists)}[0 - 1 - (${intE(d - 1)} % 3)]`, () => `[x * 2 pas x ov ${pick(lists)} zo x > ${intE(d - 1)}].lar`);
+        if (kors.length) opts.push(() => `${pick(kors)}.aho(${textE(d - 1)}, ${intE(d - 1)})`, () => `${pick(kors)}.lar`, () => `${pick(kors)}[${pick(['"a"', '"b"', '"c"'])}]`);
+        if (olos.length) opts.push(() => `${pick(olos)}(${intE(d - 1)})`);
+        if (fns.length) opts.push(() => `${pick(fns)}(b: ${intE(d - 1)}, a: ${intE(d - 1)})`, () => `${pick(fns)}(${intE(d - 1)})`);
+        opts.push(() => `[y pas y ov 0 tai ${R(5)}].lar`, () => `(olo(q tal) : q * ${intLit()})(${intE(d - 1)})`);
+      }
     }
     return pick(opts)();
   }
@@ -44,6 +54,11 @@ function program() {
   function boolE(d) {
     const opts = [() => `${intE(d)} ${pick(["<", "<=", ">", ">=", "=", "=/="])} ${intE(d)}`, () => `${realE(d)} < ${realE(d)}`];
     if (d > 0) opts.push(() => `(${boolE(d - 1)}) ${pick(["ek", "ul"])} (${boolE(d - 1)})`, () => `na (${boolE(d - 1)})`);
+    if (FLEX && d > 0) {
+      if (lists.length) opts.push(() => `${intE(d - 1)} ov ${pick(lists)}`);
+      if (kors.length) opts.push(() => `${textE(d - 1)} ov ${pick(kors)}`);
+      opts.push(() => `${textE(d - 1)} ov ${textE(d - 1)}`);
+    }
     return pick(opts)();
   }
   function textE(d) {
@@ -51,12 +66,14 @@ function program() {
     if (texts.length) opts.push(() => pick(texts));
     if (lists.length) opts.push(() => `"[${pick(lists)}]"`);
     if (d > 0) opts.push(() => `${textE(d - 1)} + ${textE(d - 1)}`);
+    if (FLEX && kors.length) opts.push(() => `"[${pick(kors)}]"`, () => `${pick(kors)}.kis().jun(",")`);
+    if (FLEX && d > 0 && texts.length) opts.push(() => `${pick(texts)}[0 - 1]`);
     return pick(opts)();
   }
   // functions
   for (let f = 0, nf = R(3); f < nf; f++) {
     const fn = name("f");
-    lines.push(`olo ${fn}(a tal, b tal) ru tal`);
+    lines.push(FLEX ? `olo ${fn}(a tal, b tal : ${intLit()}) ru tal` : `olo ${fn}(a tal, b tal) ru tal`);
     lines.push(`    zo a > b ka tem a - b`);
     lines.push(`    tem (a * 3 + b) % 1000`);
     fns.push(fn);
@@ -70,6 +87,15 @@ function program() {
     else if (kind === 2) { lines.push(`sil ${v} : ${textE(1)}`); texts.push(v); }
     else { lines.push(`ven ${v} [tal] : [${intE(1)}, ${intE(1)}]`); lists.push(v); }
   }
+  if (FLEX) {
+    const k = name("k");
+    lines.push(`ven ${k} [ser -> tal] : ${pick(["[->]", `["a" -> ${intE(1)}]`, `[t -> t.lar pas t ov ["a", "bb", ${textE(1)}]]`])}`);
+    kors.push(k);
+    const o = name("o");
+    const cap = ints.length ? pick(ints) : intLit();
+    lines.push(`ven ${o} : olo(x tal) ru tal : x + ${cap}`);
+    olos.push(o);
+  }
   // statements
   function stmt(ind, d) {
     const pad = "    ".repeat(ind);
@@ -79,6 +105,8 @@ function program() {
     if (texts.length) opts.push(() => [`${pad}${pick(texts)} : ${textE(1)}`]);
     if (lists.length) opts.push(() => [`${pad}${pick(lists)}.pon(${intE(1)})`], () => [`${pad}${pick(lists)}[${intE(1)} % 3] : ${intE(1)}`]);
     opts.push(() => [`${pad}kan ${pick([intE, realE, textE, boolE])(2)}`]);
+    if (FLEX && kors.length) opts.push(() => [`${pad}${pick(kors)}[${textE(1)}] : ${intE(1)}`], () => [`${pad}zo ${textE(1)} ov ${pick(kors)} ka ${pick(kors)}.dro(${textE(1)})`]);
+    if (FLEX && kors.length && ints.length && d > 0) opts.push(() => { const kk = name("kk"), vv = name("vv"), v = pick(ints); return [`${pad}pas ${kk}, ${vv} ov ${pick(kors)}`, `${pad}    ${v} : ${v} + ${vv} + ${kk}.lar`]; });
     if (d > 0) {
       opts.push(() => [`${pad}zo ${boolE(1)}`, ...stmt(ind + 1, d - 1), `${pad}zal`, ...stmt(ind + 1, d - 1)]);
       if (ints.length) opts.push(() => {
@@ -89,7 +117,8 @@ function program() {
     return pick(opts)();
   }
   for (let k = 0, ns = 3 + R(8); k < ns; k++) lines.push(...stmt(0, 2));
-  for (const v of [...ints, ...reals, ...texts, ...lists]) lines.push(`kan ${v}`);
+  for (const v of [...ints, ...reals, ...texts, ...lists, ...kors]) lines.push(`kan ${v}`);
+  for (const o of olos) lines.push(`kan ${o}(${intLit()})`);
   return lines.join("\n") + "\n";
 }
 
@@ -103,11 +132,13 @@ for (let i = 0; i < N; i++) {
   const file = path.join(dir, `p${String(i).padStart(4, "0")}.ind`);
   fs.writeFileSync(file, src);
   let a = "", b = "";
-  try { const r = B.run(src, s => { a += s; }, { maxSteps: 2000000 }); if (!r.ok) a += B.errorText(r) + "\n"; }
-  catch (e) { a = "COMPILE " + e.message; }
+  if (!FLEX) {
+    try { const r = B.run(src, s => { a += s; }, { maxSteps: 2000000 }); if (!r.ok) a += B.errorText(r) + "\n"; }
+    catch (e) { a = "COMPILE " + e.message; }
+  }
   try { const r = S.run(src, s => { b += s; }, { maxSteps: 2000000, grant: ["output"] }); if (!r.ok) b += S.errorText(r) + "\n"; }
   catch (e) { b = "COMPILE " + e.message; }
-  if (a.startsWith("COMPILE")) compileErrors++;
+  if ((FLEX ? b : a).startsWith("COMPILE")) compileErrors++;
   progs.push({ file, a, b });
 }
 let pending = progs.length, running = 0, next = 0, ab = 0, ac = 0;
@@ -123,9 +154,9 @@ function launch() {
     child.stderr.on("data", d => { err += d; });
     child.on("close", () => {
       const c = out + err.split("\n").filter(l => !l.startsWith("Picked up")).join("\n");
-      const cc = c.replace(/^.*:\d+:\d+: error: /, "COMPILE ");
-      tally[p.a.includes("Indigent stopped") ? "stopped with an error" : "ran"]++;
-      if (p.a === p.b) ab++; else diffs.push(`A/B ${p.file}\n  A: ${JSON.stringify(p.a.slice(-200))}\n  B: ${JSON.stringify(p.b.slice(-200))}`);
+      const cc = FLEX ? c.replace(/^.*:(\d+):(\d+): error: /, "line $1, col $2: ") : c.replace(/^.*:\d+:\d+: error: /, "COMPILE ");
+      tally[(FLEX ? p.b : p.a).includes("Indigent stopped") ? "stopped with an error" : "ran"]++;
+      if (FLEX || p.a === p.b) ab++; else diffs.push(`A/B ${p.file}\n  A: ${JSON.stringify(p.a.slice(-200))}\n  B: ${JSON.stringify(p.b.slice(-200))}`);
       if (p.b === cc || p.b === c) ac++; else diffs.push(`B/C ${p.file}\n  B: ${JSON.stringify(p.b.slice(-200))}\n  C: ${JSON.stringify(c.slice(-200))}`);
       running--; pending--;
       if (pending === 0) finish(); else launch();
@@ -134,9 +165,9 @@ function launch() {
 }
 function finish() {
   console.log(`${N} random programs (${compileErrors} rejected by the compiler), ${JSON.stringify(tally)}`);
-  console.log(`bootstrap vs self-hosted: ${ab} identical`);
+  if (!FLEX) console.log(`bootstrap vs self-hosted: ${ab} identical`);
   console.log(`JavaScript VM vs Java VM: ${ac} identical`);
   if (diffs.length) { console.log(diffs.slice(0, 6).join("\n")); process.exit(1); }
-  console.log("all three agree on every program");
+  console.log(FLEX ? "both VMs agree on every program" : "all three agree on every program");
 }
 launch();

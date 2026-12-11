@@ -183,6 +183,51 @@ kan rolls
 ~ ven input : 7
 ~ kan die(input)
 `],
+ ["Kors", "kors.ind", `~ A kor finds values by key. [ser -> tal] maps text to whole numbers.
+ven text : "the cat saw the dog and the cat ran"
+ven count [ser -> tal] : [->]
+pas w ov text.sek(" ")
+    count[w] : count.aho(w, 0) + 1   ~ aho: the value, or 0 if it's missing
+
+kan count
+pas w, n ov count                     ~ keys and values, in the order they came
+    zo n > 1 ka kan "[w] x [n]"
+kan "dog" ov count                    ~ ov asks: is this key there?
+count.dro("dog")
+kan count.kis()
+kan count["dog"]                      ~ a missing key stops the program`],
+ ["olo values", "olo.ind", `~ Functions are values: keep them, pass them, give them back.
+ven twice : olo(x tal) : x * 2
+kan twice(21)
+
+olo apply(f olo(tal) ru tal, v tal) ru tal : f(v)
+kan apply(twice, 5)
+kan apply(olo(n tal) : n - 1, 5)
+
+~ an olo value keeps a copy of the names it uses
+olo adder(n tal) ru olo(tal) ru tal : olo(x tal) : x + n
+ven add10 : adder(10)
+kan add10(5)
+
+ven ops [ser -> olo(dek, dek) ru dek] : ["+" -> olo(p dek, q dek) : p + q, "*" -> olo(p dek, q dek) : p * q]
+kan ops["*"](1.5, 4.0)`],
+ ["Gatherings", "gather.ind", `~ A gathering builds a list from a loop, with an optional zo filter.
+kan [x * x pas x ov 1 ta 8]
+kan [x pas x ov 1 ta 30 zo x % 7 = 0]
+kan [[a, b] pas a ov 1 ta 3 pas b ov 1 ta 3 zo a < b]
+
+~ with key -> value it builds a kor
+ven names : ["Ana", "Bo", "Cy"]
+kan [nm -> nm.lar pas nm ov names]
+kan [nm -> i pas i, nm ov names]
+
+~ positions can count from the end: -1 is the last item
+kan names[-1]
+
+~ defaults and named values
+olo greet(name ser, mark ser : "!") ru ser : "hi " + name + mark
+kan greet("Ana")
+kan greet(mark: "?", name: "Bo")`],
  ["Compile error", "oops.ind", `~ The compiler catches mistakes before anything runs.
 sil count : 0
 pas i ov 1 ta 3
@@ -262,7 +307,27 @@ ven done : 42
 kan percent(done)          ~ proved: done is always 42
 sil level : 95
 level : level + 10
-kan percent(level)         ~ checked as it runs: 105 is too much`]
+kan percent(level)         ~ checked as it runs: 105 is too much`],
+ ["Kors", "A kor holds values found by key. Its type is written [key -> value]; keys are tal, vis or ser. An empty kor is [->].", `ven stock [ser -> tal] : ["apple" -> 3]
+stock["pear"] : 5
+stock["apple"] : stock["apple"] + 1
+kan stock
+kan stock.aho("plum", 0)
+kan "pear" ov stock`],
+ ["olo values", "olo(x tal) : x * 2 is a function you can keep in a value. It keeps a copy of any names it uses, and its type is written olo(tal) ru tal.", `ven bump : olo(x tal) : x + 1
+olo twice(f olo(tal) ru tal, v tal) ru tal : f(f(v))
+kan twice(bump, 5)
+kan twice(olo(x tal) : x * 10, 5)`],
+ ["Gatherings and ov", "[e pas x ov xs zo test] builds a list in one line; with k -> v it builds a kor. ov alone asks if something is in a list, text or kor.", `ven odd : [n pas n ov 1 ta 9 zo n % 2 = 1]
+kan odd
+kan 7 ov odd
+kan [n -> n * n pas n ov odd]
+kan odd[-1]               ~ -1 is the last item`],
+ ["Defaults and names", "A parameter can have a default value. A call can name its values, in any order, after the ones given in order.", `olo box(w tal : 1, h tal : 1, fill ser : "#") ru ser
+    tem (fill.ripa(w) + "\\n").ripa(h)
+kana box()
+kana box(h: 2, w: 4)
+kana box(fill: "*", w: 3)`]
 ];
 
 const WORDS = [
@@ -275,7 +340,7 @@ const WORDS = [
  ["tov · ula", "what a function promises · its result", "tov ula >= 0"],
  ["zo · ka · zal", "when · then (one line) · otherwise", "zo x > 3 ka kan \"big\" zal kan \"small\""],
  ["lum", "keep going while", "lum n > 0"],
- ["pas … ov", "for each item in a list, text or range", "pas w ov words"],
+ ["pas … ov", "for each item in a list, text, range or kor (its keys)", "pas w ov words"],
  ["ta · tai · sal", "through · up to (not including) · step", "pas i ov 0 tai 10 sal 2"],
  ["tiru", "repeat a block n times", "tiru 3"],
  ["kes · vel", "stop the loop · skip to the next round", "zo i = 5 ka kes"],
@@ -305,5 +370,15 @@ const WORDS = [
  ["mira", "declare a unit, or make one from others", "mira km : 1000 m"],
  ["5.0 km · dek m/s", "a number with a unit · a type with a unit", "ven v dek m/s : 3.0 m/s"],
  ["tal 1 ta 6", "a number type that only holds that range (sal adds a step)", "olo die(f tal 1 ta 6)"],
- ["olo f[u](…)", "a function for any unit u, worked out at each call", "olo sq[u](x dek u) ru dek u^2"]
+ ["olo f[u](…)", "a function for any unit u, worked out at each call", "olo sq[u](x dek u) ru dek u^2"],
+ ["[ser -> tal]", "a kor: values found by key; keys are tal, vis or ser", "ven age [ser -> tal] : [\"Ana\" -> 31]"],
+ ["[->] · m[k]", "an empty kor · the value for a key (stops if missing)", "age[\"Bo\"] : 4"],
+ ["aho · kis · vos", "the value or a fallback · the keys · the values (kor)", "age.aho(\"Cy\", 0)"],
+ ["kon · dro · vas", "has the key · remove a key · empty (kor)", "age.dro(\"Bo\")"],
+ ["olo(x tal) : …", "a function as a value; it keeps a copy of the names it uses", "ven sq : olo(x tal) : x * x"],
+ ["olo(tal) ru tal", "the type of a function value", "olo on(f olo(tal) ru tal) ru tal : f(1)"],
+ ["[e pas x ov xs zo c]", "a gathering: a list (or a kor, with k -> v) built from a loop", "[x * x pas x ov xs zo x > 0]"],
+ ["x ov xs", "is x in the list or text, or a key of the kor", "zo \"a\" ov name ka kan \"yes\""],
+ ["xs[-1]", "count from the end: −1 is the last item", "kan words[-1]"],
+ ["p tal : 1 · f(p: 2)", "a default value · a value given by name", "greet(mark: \"?\", name: \"Bo\")"]
 ];

@@ -1,0 +1,17 @@
+~ ov, and positions counted from the end
+ven xs : [10, 20, 30, 40]
+kan xs[-1]
+kan xs[-4]
+xs[-2] : 33
+kan xs
+kan "hello"[-1]
+kan 20 ov xs
+kan 33 ov xs
+kan "ell" ov "hello"
+kan na ("z" ov "hello")
+kan "k" ov ["k" -> 1]
+kan 2.5 ov [1.0, 2.5]
+kan [1, 2] ov [[1, 2], [3]]
+ven n : 3
+kan zo n ov [1, 2, 3] ka "in" zal "out"
+kan xs[-5]

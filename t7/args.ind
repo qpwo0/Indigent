@@ -1,0 +1,30 @@
+~ default values and named values
+olo greet(name ser, mark ser : "!") ru ser
+    tem "hi " + name + mark
+kan greet("Ana")
+kan greet("Ana", "?")
+kan greet(mark: "?", name: "Bo")
+kan greet("Cy", mark: ".")
+olo box(w tal : 1, h tal : 1, fill ser : "#") ru ser
+    tem (fill.ripa(w) + "\n").ripa(h)
+kana box()
+kana box(h: 2, w: 3)
+kana box(fill: "*", w: 2)
+olo order(a tal, b tal) ru ser
+    tem "[a] then [b]"
+kan order(b: 2, a: 1)
+olo show(xs [tal] : [], m [ser -> tal] : [->]) ru ser
+    tem "[xs.lar] [m.lar]"
+kan show()
+kan show(m: ["a" -> 1])
+olo neg(n tal : -5, r dek : -0.5, v vis : nai) ru ser
+    tem "[n] [r] [v]"
+kan neg()
+kel Cup
+    size tal
+    olo fill!(by tal : 1)
+        mi.size : mi.size + by
+sil cup : Cup(size: 1)
+cup.fill!()
+cup.fill!(by: 10)
+kan cup

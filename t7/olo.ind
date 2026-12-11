@@ -1,0 +1,49 @@
+~ olo values: functions that can be kept, passed and given back
+ven twice : olo(x tal) : x * 2
+kan twice(21)
+ven k : 3
+ven addk : olo(x tal) ru tal : x + k
+kan addk(4)
+olo apply(f olo(tal) ru tal, v tal) ru tal
+    tem f(v)
+kan apply(twice, 5)
+kan apply(olo(n tal) : n - 1, 5)
+olo mk(n tal) ru olo(tal) ru tal
+    tem olo(x tal) : x + n
+ven add5 : mk(5)
+kan add5(1)
+kan mk(100)(1)
+ven comp : olo(f olo(tal) ru tal, g olo(tal) ru tal) : olo(x tal) : f(g(x))
+kan comp(add5, twice)(10)
+olo shout(s ser)
+    kan s + "!"
+ven sh : shout
+sh("hey")
+ven fs : [twice, add5, olo(x tal) : x * x]
+pas f ov fs
+    kan f(7)
+kel Btn
+    label ser
+    act olo(tal) ru tal
+ven b : Btn(label: "go", act: olo(x tal) : x * 3)
+kan b.act(4)
+sil c : 10
+ven keep : olo(x tal) : x + c
+c : 20
+kan keep(1)
+olo each(xs [tal], f olo(tal) ru tal) ru [tal]
+    ven out [tal] : []
+    pas x ov xs
+        out.pon(f(x))
+    tem out
+kan each([1, 2, 3], olo(x tal) : x * 10)
+ven sel : olo(xs [tal], ok olo(tal) ru vis) : [x pas x ov xs zo ok(x)]
+kan sel([1, 2, 3, 4, 5, 6], olo(n tal) : n % 2 = 0)
+kan twice
+ven pick [ser -> olo(dek, dek) ru dek] : ["+" -> olo(p dek, q dek) : p + q, "*" -> olo(p dek, q dek) : p * q]
+kan pick["*"](1.5, 4.0)
+kel Knob
+    turn olo(tal) ru tal : olo(x tal) : x + 1
+kan Knob().turn(1)
+sil g olo(tal) ru tal
+kan g(1)

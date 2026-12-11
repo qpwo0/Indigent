@@ -67,6 +67,30 @@ add("not a seed", () => ({ hello: 1 }));
 add("__proto__ keys", () => '{"magic":"indigent-seed","version":1,"__proto__":{"polluted":1},"types":[],"consts":[],"fns":[]}');
 add("deeply nested JSON", () => "[".repeat(200000) + "]".repeat(200000));
 add("huge number of instructions", s => { const c = []; for (let i = 0; i < 3e6; i++) c.push(4); s.fns[0].code = c.concat(s.fns[0].code); s.fns[0].lines = c.map(() => 1).concat(s.fns[0].lines); });
+// ---- kors and function values (seed version 4)
+const fbase = S.seedOf('ven m : ["a" -> 1]\nkan m["a"]\nven f : olo(x tal) : x + 1\nkan f(2)');
+const addF = (name, fn) => { const s = clone(fbase); const r = fn(s); cases.push([name, r === undefined ? s : r]); };
+const T = (s, d) => { s.types.push(d); return s.types.length - 1; };
+const pre = (s, code) => { s.fns[0].code.unshift(...code); s.fns[0].lines.unshift(...code.map(() => 1)); };
+const tOf = (s, k) => s.types.findIndex(t => t.k === k);
+addF("kor keyed by dek", s => { T(s, { k: "map", key: tOf(s, "real"), val: 0 }); });
+addF("kor holding itself", s => { T(s, { k: "map", key: 0, val: s.types.length }); });
+addF("function type taking itself", s => { T(s, { k: "fn", params: [s.types.length], ret: 0 }); });
+addF("list of kor of list cycle", s => { const n = s.types.length; T(s, { k: "list", elem: n + 1 }); T(s, { k: "map", key: 0, val: n }); });
+addF("type-name size bomb", s => { let t = 0; for (let i = 0; i < 40; i++) t = T(s, { k: "fn", params: [t, t], ret: t }); });
+addF("kor of nothing", s => { T(s, { k: "map", key: 0, val: tOf(s, "nothing") }); });
+addF("KGET on a list", s => { const lt = T(s, { k: "list", elem: 0 }); pre(s, [47, 0, lt, 2, 0, 61, 3]); });
+addF("KGET with the wrong key", s => { const mt = tOf(s, "map"); pre(s, [60, 0, mt, 2, 0, 61, 3]); });
+addF("KNEW with missing pairs", s => { const mt = tOf(s, "map"); pre(s, [60, 5, mt, 3]); });
+addF("KKEYS with the wrong list", s => { const mt = tOf(s, "map"), lt = T(s, { k: "list", elem: tOf(s, "real") }); pre(s, [60, 0, mt, 65, lt, 3]); });
+addF("CLOS of the top level", s => { pre(s, [69, 0, 0, 3]); });
+addF("CLOS of a missing function", s => { pre(s, [69, 999, 0, 3]); });
+addF("CLOS keeping too much", s => { pre(s, [2, 1, 2, 1, 69, 1, 2, 3]); });
+addF("CALLV on a number", s => { pre(s, [2, 1, 2, 1, 70, 1, 3]); });
+addF("CALLV with the wrong count", s => { pre(s, [69, 1, 0, 70, 0, 3]); });
+addF("CALLV with text for tal", s => { const c = s.consts.length; s.consts.push("x"); pre(s, [69, 1, 0, 1, c, 70, 1, 3]); });
+addF("compare two functions", s => { const ft = tOf(s, "fn"); pre(s, [69, 1, 0, 69, 1, 0, 33, ft, 3]); });
+addF("CALLV stack underflow", s => { pre(s, [70, 3]); });
 const progs = [
   ["value holding itself, printed", 'kel N\n    kids [N] : []\nsil n : N()\nn.kids.pon(n)\nn.kids[0].kids.pon(n)\nkan n'],
   ["text doubling (memory bomb)", 'sil s : "xxxxxxxx"\nlum ya\n    s : s + s'],
@@ -75,6 +99,9 @@ const progs = [
   ["infinite loop", 'sil n : 0\nlum ya\n    n : 1'],
   ["deep recursion", 'olo f(n tal) ru tal : f(n + 1)\nkan f(0)'],
   ["output flood", 'lum ya\n    kana "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"'],
+  ["kor growth (memory bomb)", 'ven m [tal -> tal] : [->]\nsil i : 0\nlum ya\n    m[i] : i\n    i : i + 1'],
+  ["olo calling itself forever", 'olo f(g olo(tal) ru tal, n tal) ru tal : g(n)\nolo h(n tal) ru tal : f(h, n + 1)\nkan h(0)'],
+  ["gathering bomb", 'ven xs : [[a, b, c] pas a ov 0 tai 1000 pas b ov 0 tai 1000 pas c ov 0 tai 1000]\nkan xs.lar'],
 ];
 for (const [name, src] of progs) {
   let seed; try { seed = S.seedOf(src); } catch (e) { cases.push([name + " (compile)", null]); continue; }
@@ -90,7 +117,7 @@ for (const [name, seed] of cases) {
 // random corruption of real seeds
 const N = +process.argv[2] || 0;
 if (N) {
-  const pool = fs.readdirSync(path.join(__dirname, "..", "t5")).filter(f => f.endsWith(".ind")).map(f => { try { return S.seedOf(fs.readFileSync(path.join(__dirname, "..", "t5", f), "utf8")); } catch (e) { return null; } }).filter(Boolean);
+  const pool = ["t5", "t7"].flatMap(d => fs.readdirSync(path.join(__dirname, "..", d)).filter(f => f.endsWith(".ind")).map(f => { try { return S.seedOf(fs.readFileSync(path.join(__dirname, "..", d, f), "utf8")); } catch (e) { return null; } })).filter(Boolean);
   let rnd = 12345; const R = n => { rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd % n; };
   const tally = {}; const crashes = {};
   for (let i = 0; i < N; i++) {
@@ -102,14 +129,14 @@ if (N) {
       else if (pick === 1) f.params = f.params + R(3) - 1;
       else if (pick === 2 && f.ptypes.length) f.ptypes[R(f.ptypes.length)] = R(s.types.length + 2) - 1;
       else if (pick === 3) f.ret = R(s.types.length + 2) - 1;
-      else if (pick === 4 && s.types.length) { const t = s.types[R(s.types.length)]; if (t.k === "list") t.elem = R(s.types.length); else if (t.k === "shape" && t.fields.length) t.fields[0][1] = R(s.types.length); else t.k = ["int", "real", "text", "bool", "list"][R(5)]; }
+      else if (pick === 4 && s.types.length) { const t = s.types[R(s.types.length)]; if (t.k === "list") t.elem = R(s.types.length); else if (t.k === "map") t[R(2) ? "key" : "val"] = R(s.types.length); else if (t.k === "fn") { if (t.params.length && R(2)) t.params[R(t.params.length)] = R(s.types.length); else t.ret = R(s.types.length); } else if (t.k === "shape" && t.fields.length) t.fields[0][1] = R(s.types.length); else t.k = ["int", "real", "text", "bool", "list", "map", "fn"][R(7)]; }
       else if (pick === 5 && s.consts.length) s.consts[R(s.consts.length)] = [1, "x", true, null, [], {}][R(6)];
       else if (pick === 6) f.lines.pop();
       else s.fns.push(JSON.parse(JSON.stringify(f)));
     }
     for (let k = 0, m = 1 + R(3); k < m && f.code.length; k++) {
       const at = R(f.code.length), how = R(4);
-      if (how === 0) f.code[at] = R(64); else if (how === 1) f.code[at] += R(5) - 2; else if (how === 2) f.code[at] = R(2000) - 1000; else f.code.splice(at, 1);
+      if (how === 0) f.code[at] = R(72); else if (how === 1) f.code[at] += R(5) - 2; else if (how === 2) f.code[at] = R(2000) - 1000; else f.code.splice(at, 1);
     }
     const r = attempt(s, { maxSteps: 200000 });
     const key = r.startsWith("CRASH") ? "CRASH" : r.startsWith("FAULT") ? "FAULT" : r;
