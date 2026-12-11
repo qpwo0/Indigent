@@ -20,6 +20,32 @@ plainly what is left outside.
 | **Host faults**: a bug in the VM itself | Every large VM has had them | Defence in depth: anything the host throws while running a program is caught and reported as a clean stop (`VM fault`), never a crash or a stack trace. In all the attack runs below it never fired. |
 | **Script injection in the playground** | Cross-site scripting | All program output, errors and code are escaped before they reach the page, and programs run in a Web Worker that the page can stop at any moment. |
 
+## The AI era
+
+AI has changed both sides. Models now find serious bugs in mature software at a scale no team of
+people matched, and they also write and run code on people's behalf, which opens new ways in.
+
+| How AI-era attacks work | Indigent |
+|---|---|
+| **AI-driven bug hunting**: agents that read code, fuzz it and confirm bugs at machine speed | Indigent runs the same methods against itself first. Its attack, fuzzing and differential suites below generate tens of thousands of hostile inputs and random programs, and the trusted core is small enough to audit: one compiler written in Indigent, and two short VMs that must agree with each other. |
+| **Trojan Source and hidden text**: direction-changing, zero-width and invisible "tag" characters that make code look different to people and AI reviewers from what actually runs | **The source gate** refuses all of them anywhere in a program, comments and texts included, with the exact line, column and character. Names in code are plain ASCII, so look-alike letters (homoglyphs) can't disguise them. |
+| **Prompt injection through output**: a program's output that carries terminal escape codes or hidden instructions for an AI agent reading it | **Safe output**: both command lines show control, direction-changing and invisible characters as visible `\u{...}` escapes unless `--raw-output` is given. The playground does the same. |
+| **AI agents running untrusted code** with whatever the host process can do | **Abilities**: a program can do nothing outside its own memory unless its seed lists the ability and the host grants it. Nothing is granted by default. Today the abilities are `input` and `output`; the verifier refuses a seed that uses one it doesn't list, and a VM refuses a seed that names an ability it doesn't know. `verify` shows what a program can do before it runs. |
+| **Slopsquatting**: attackers publish packages under names that AI assistants invent | Indigent has no package registry and no way to fetch code by name. If modules are ever added, they must be named by the SHA-256 of their content, never by a name someone can register. |
+| **Quantum computers** breaking today's signatures | Indigent's trust doesn't rest on signatures at all. **`reproduce`** proves a seed is exactly what its source compiles to by building it again, and `security/ddc.js` does the same for the compiler with an independent toolchain. Both rely only on rebuilding and on SHA-256, which large quantum computers weaken far less than the public-key signatures they break. If releases are signed one day, the plan is NIST's hash-based SLH-DSA (FIPS 205). |
+
+## Design rules that keep it this way
+
+These hold for every future version of Indigent:
+
+1. **Nothing in a seed is trusted.** Every seed is verified before it runs, in every VM, by the same rules.
+2. **No ambient authority.** Every new way to reach the world (files, network, clock, randomness) becomes a named ability that seeds must list and hosts must grant. Old VMs refuse abilities they don't know.
+3. **No code by name.** Code from elsewhere is identified by the hash of its content.
+4. **Builds are reproducible.** The same source and compiler always give the same seed, byte for byte, so anyone can check a seed by rebuilding it.
+5. **Programs are deterministic.** The same seed and input give the same output on every VM. There is no hidden clock or randomness, which keeps behaviour auditable and reproducible.
+6. **Two independent VMs must agree.** Any change to how programs run is checked against both.
+7. **What reviewers see is what runs.** No hidden characters in source, and none passed raw to terminals.
+
 ## The seed verifier
 
 Seeds (`.seed` files, Indigent's bytecode) may come from anywhere, so the VMs trust nothing in them.
@@ -54,14 +80,17 @@ node security/attack.js 20000            # hostile seeds and programs, then 20,0
 DUMP=/tmp/seeds DUMP_ONLY=1 node security/attack.js 1500 && node security/parity.js /tmp/seeds
                             # both VMs give the same result on every hostile and corrupted seed
 node security/compiler-fuzz.js 1000     # hostile and random source code fed to the compiler
-node indigent.js verify program.seed    # verify a seed without running it (also: java IndigentVM verify)
+node security/diff-fuzz.js 1500         # random valid programs, run three independent ways
+node indigent.js verify program.seed    # verify a seed and show what it may do (also: java IndigentVM verify)
+node indigent.js reproduce program.seed program.ind   # prove a seed is what its source compiles to
 ```
 
 Results when this version was made:
 
-- **Hostile seeds:** all 38 hand-made attacks behave as intended. Every malformed and type-confused seed is refused before it runs, and memory bombs, endless loops and self-holding values stop cleanly.
+- **Hostile seeds:** all 42 hand-made attacks behave as intended. Every malformed, type-confused or undeclared-ability seed is refused before it runs, and memory bombs, endless loops and self-holding values stop cleanly.
 - **Corrupted seeds:** across 20,000 randomly corrupted seeds there were no host crashes and no VM faults.
-- **Both VMs:** they gave identical results on 1,538 hostile and corrupted seeds.
+- **Both VMs:** they gave identical results on 1,538 hostile and corrupted format-2 seeds, and on 842 format-3 seeds.
+- **Random programs:** all 1,500 random programs (about 15,000 lines) gave identical output and errors from the bootstrap compiler and VM, the self-hosted compiler on the JavaScript VM, and the same compiler on the Java VM.
 - **Hostile source:** across 1,012 hostile or random sources the compiler never crashed or faulted.
 - **Trusting trust:** the independent build matches `compiler.seed` byte for byte.
 
@@ -76,5 +105,6 @@ Results when this version was made:
   `VM fault` stop, while Node.js may end the process.
 - **Endless programs on the command line.** The command line has no step limit unless you pass
   `--max-steps N`. The playground always has one.
+- **Absolute immunity.** No design can promise that nothing will ever get through. These defences remove whole classes of attack and test the rest hard, but a future bug in a VM, or a new class of attack nobody has thought of yet, stays possible. That is why the VMs are small, two of them must agree, and every check here can be rerun by anyone.
 - **Logic mistakes in programs.** Indigent catches many errors, but it cannot tell whether a correct-looking
   program does what its author meant.

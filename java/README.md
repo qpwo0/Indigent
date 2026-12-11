@@ -12,7 +12,9 @@ java IndigentVM run program.ind some input text      (read it in the program wit
 java IndigentVM build program.ind -o program.seed
 java IndigentVM run program.seed
 java IndigentVM dis program.ind                       (shows the bytecode)
-java IndigentVM verify program.seed                  (checks a seed without running it)
+java IndigentVM verify program.seed                  (checks a seed and shows what it may do)
+java IndigentVM reproduce program.seed program.ind   (proves a seed is what its source compiles to)
+java IndigentVM run program.ind --allow input        (grants input; output is always granted)
 java IndigentVM run program.ind --max-steps 1000000  (stops a program after that many steps)
 java IndigentVM build compiler.ind -o compiler.seed   (the compiler rebuilds itself, byte for byte)
 ```

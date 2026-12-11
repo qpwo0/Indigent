@@ -16,8 +16,8 @@ for (const [name, src, input] of cases) {
   const file = path.join("/tmp/jt", name.replace(/\W+/g, "_") + ".ind");
   fs.writeFileSync(file, src);
   const args = input ? input.split(" ") : [];
-  const a = cp.spawnSync("node", ["indigent.js", "run", file, ...args], { encoding: "utf8" });
-  const b = cp.spawnSync("java", ["-cp", "java", "IndigentVM", "run", file, ...args], { encoding: "utf8" });
+  const a = cp.spawnSync("node", ["indigent.js", "run", file, ...args, "--allow", "input"], { encoding: "utf8" });
+  const b = cp.spawnSync("java", ["-cp", "java", "IndigentVM", "run", file, ...args, "--allow", "input"], { encoding: "utf8" });
   const ra = [a.stdout, a.stderr, a.status].join("\u0000"), rb = [b.stdout, clean(b.stderr), b.status].join("\u0000");
   if (ra === rb) { pass++; console.log(`ok    ${name}`); }
   else { fail++; console.log(`DIFF  ${name}\n  js:   ${JSON.stringify(ra.slice(-300))}\n  java: ${JSON.stringify(rb.slice(-300))}`); }

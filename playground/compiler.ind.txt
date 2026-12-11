@@ -1168,6 +1168,9 @@ kel Gen
     pinf dek : 1.0 / 0.0
     ~ what a check is about, for its message
     ctx ser : ""
+    ~ the abilities the program uses: a seed lists them, and a host must grant them before it runs
+    needin vis : nai
+    needout vis : nai
     cwant tal : -1
     curuv [ser] : []
     ~ narrowed names, to undo at the end of their block
@@ -1316,6 +1319,12 @@ kel Gen
         ven i : tid.ken(key)
         zo i >= 0 ka tem i
         tem tnew!(zo rl ka "real" zal "int", -1, -1, disp, key, un, rg, lo, hi, hx, st)
+
+    olo needs() ru ser
+        ven xs [ser] : []
+        zo needin ka xs.pon(jq("input"))
+        zo needout ka xs.pon(jq("output"))
+        tem xs.jun(",")
 
     olo isi(t tal) ru vis : tk[t] = "int"
     olo isr(t tal) ru vis : tk[t] = "real"
@@ -1833,6 +1842,7 @@ kel Gen
                 em1!("CONST", ktext!(""))
             ln : nd.line
             em!(zo k = "kan" ka "SAY" zal "WRITE")
+            needout : ya
             tem
         zo k = "vok"
             cond!(nd.kids[0], "a vok check")
@@ -2496,6 +2506,7 @@ kel Gen
                 tem tlist!(vt2)
             zo cal.s = "kiri"
                 zo args.lar > 0 ka drun mis(nd.line, nd.col, "kiri() takes no values")
+                needin : ya
                 ln : nd.line
                 em3!("CALLB", 0, 0, -1)
                 tem 3
@@ -3032,7 +3043,7 @@ kel Gen
         ven fns [ser] : []
         pas i, nm ov oname
             fns.pon("{\"name\":" + jq(nm) + ",\"short\":" + jq(oshort[i]) + ",\"kind\":" + jq(okind[i]) + ",\"params\":" + (oparams[i] tu ser) + ",\"slots\":" + (oslots[i] tu ser) + ",\"code\":[[" + ocode[i].jun(",") + "]],\"lines\":[[" + olines[i].jun(",") + "]],\"names\":[[" + jqs(onames[i]) + "]],\"ptypes\":[[" + optypes[i].jun(",") + "]],\"ret\":" + (oret[i] tu ser) + "}")
-        tem "{\"magic\":\"indigent-seed\",\"version\":2,\"types\":[[" + ts.jun(",") + "]],\"consts\":[[" + cv.jun(",") + "]],\"fns\":[[" + fns.jun(",") + "]]}"
+        tem "{\"magic\":\"indigent-seed\",\"version\":3,\"needs\":[[" + needs() + "]],\"types\":[[" + ts.jun(",") + "]],\"consts\":[[" + cv.jun(",") + "]],\"fns\":[[" + fns.jun(",") + "]]}"
 
 ~ ---------------------------------------------------------------- run
 

@@ -14,7 +14,7 @@ if (fs.existsSync("t5/errors.txt")) {
 }
 let pass = 0, fail = 0;
 const runOld = seed => { let o = ""; const r = S.runSeed(seed, s => { o += s; }, { input: "seed input" }); return o + (r.ok ? "" : S.errorText(r)); };
-const runNew = seed => { let o = ""; const r = V.runSeed(seed, s => { o += s; }, { input: "seed input" }); return o + (r.ok ? "" : V.errorText(r)); };
+const runNew = seed => { let o = ""; const r = V.runSeed(seed, s => { o += s; }, { input: "seed input", grant: ["input", "output"] }); return o + (r.ok ? "" : V.errorText(r)); };
 for (const [name, src] of progs) {
   let a, b;
   try { a = runOld(S.seedOf(src)); }

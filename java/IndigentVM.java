@@ -46,8 +46,12 @@ public final class IndigentVM {
   // ===================================================================== seeds
   static final class TypeD { String k, unit; int elem = -1; String name; String[] fieldNames; int[] fieldTypes; }
   static final class Fn { String name, shortName, kind; int params, slots, ret; int[] code, lines, ptypes; String[] names; }
-  static final class Seed { TypeD[] types; Object[] consts; Fn[] fns; }
-  static final int SEED_VERSION = 2, MAX_DEPTH = 10000;
+  static final class Seed { List<String> needs; TypeD[] types; Object[] consts; Fn[] fns; }
+  static final int SEED_VERSION = 3, MAX_DEPTH = 10000;
+  // Everything a program can do outside its own memory is an ability it must list in its seed and the
+  // host must grant. Nothing is granted by default, and a seed naming an ability this VM doesn't know
+  // is refused, so new abilities can be added later without old VMs granting them by accident.
+  static final List<String> ABILITIES = Arrays.asList("input", "output");
   // Limits that keep a hostile program or seed from exhausting the host. The same numbers are in indigent.js.
   static final int MAX_TEXT = 16777216, MAX_LIST = 16777216, MAX_NEST = 1000;
   static final long MAX_ALLOC = 536870912L;
@@ -220,6 +224,14 @@ public final class IndigentVM {
     if (!(t0 instanceof List) || !(c0 instanceof List) || !(f0 instanceof List)) throw broken("types, consts and fns must be lists");
     List<Object> types0 = (List<Object>) t0, consts0 = (List<Object>) c0, fns0 = (List<Object>) f0;
     if (types0.size() > L_TYPES || consts0.size() > L_CONSTS || fns0.size() > L_FNS) throw broken("it is too big");
+    Object n0 = m.get("needs");
+    if (!(n0 instanceof List) || ((List<Object>) n0).size() > 16) throw broken("needs must be a list of abilities");
+    List<String> needs = new ArrayList<>();
+    for (Object a : (List<Object>) n0) {
+      if (!(a instanceof String) || !ABILITIES.contains(a)) throw broken("it needs " + (a instanceof String ? "'" + cut((String) a, 40) + "'" : "something") + ", which this VM doesn't know");
+      if (needs.contains(a)) throw broken("it lists '" + a + "' twice");
+      needs.add((String) a);
+    }
     if (fns0.isEmpty()) throw broken("it has no functions");
 
     // ---- types
@@ -353,9 +365,9 @@ public final class IndigentVM {
       fns[fi] = fn;
     }
     if (!"main".equals(fns[0].kind) || fns[0].params != 0 || !"nothing".equals(types[fns[0].ret].k)) throw broken("function 0 must be the top level");
-    for (Fn f : fns) verifyCode(f, fns, types, REP, consts, CR);
+    for (Fn f : fns) verifyCode(f, fns, types, REP, consts, CR, needs);
     Seed seed = new Seed();
-    seed.types = types; seed.consts = consts; seed.fns = fns;
+    seed.needs = needs; seed.types = types; seed.consts = consts; seed.fns = fns;
     return seed;
   }
   static boolean enterT(int i, TypeD[] types, byte[] st, ArrayDeque<int[]> stack) {
@@ -402,7 +414,7 @@ public final class IndigentVM {
     for (String[] x : sig) BSIG.put(x[0], x);
   }
 
-  static void verifyCode(Fn f, Fn[] fns, TypeD[] types, String[] REP, Object[] consts, String[] CR) {
+  static void verifyCode(Fn f, Fn[] fns, TypeD[] types, String[] REP, Object[] consts, String[] CR, List<String> needs) {
     final int[] code = f.code;
     final int n = code.length;
     final String where0 = "in " + (f.name.length() > 60 ? f.name.substring(0, 60) : f.name) + ", at ";
@@ -475,6 +487,7 @@ public final class IndigentVM {
           String nm = BUILTINS[a];
           int k = b, et = c;
           if (et != -1) typ(et, types, w);
+          if (nm.equals("io.input") && !needs.contains("input")) throw broken(w + "it reads input but doesn't list input in needs");
           int need = BNEED.getOrDefault(nm, 1);
           if (k != need) throw broken(w + nm + " takes " + need + " values, not " + k);
           if (nm.startsWith("l.")) {
@@ -528,7 +541,7 @@ public final class IndigentVM {
         case COPY: { String r = REP[typ(a, types, w)], v = pop(st, w); if (!fits(v, r)) throw broken(w + "COPY is told the wrong type"); push(st, v, w); break; }
         case SETALL: { String v = pop(st, w), o = pop(st, w); if (v.charAt(0) != 'S' || !v.equals(o)) throw broken(w + "SETALL needs two of the same kel"); break; }
         case FILL: { String r = REP[typ(a, types, w)]; if ("N".equals(r)) throw broken(w + "can't fill with nothing"); want(st, r, w); want(st, "I", w); push(st, "L(" + r + ")", w); break; }
-        case SAY: case WRITE: want(st, "T", w); break;
+        case SAY: case WRITE: if (!needs.contains("output")) throw broken(w + "it writes output but doesn't list output in needs"); want(st, "T", w); break;
         case TOINT: num(st, w); push(st, "I", w); break;
         case PARSEI: want(st, "T", w); push(st, "I", w); break;
         case PARSER: want(st, "T", w); push(st, "R", w); break;
@@ -1189,8 +1202,55 @@ public final class IndigentVM {
     return b.toString();
   }
 
+  // ===================================================================== the source gate
+  // Characters that can make code look different from what runs (Trojan Source, CVE-2021-42574),
+  // hide text from people or AI reviewers (zero-width and Unicode tag characters), or drive a
+  // terminal are refused anywhere in a program, comments and texts included. Names in code are
+  // plain ASCII, so look-alike letters can't disguise them. The same rules are in indigent.js.
+  static String hiddenKind(int c) {
+    if ((c < 0x20 && c != 9 && c != 10 && c != 13) || (c >= 0x7f && c <= 0x9f)) return "a control character";
+    if (c == 0x61c || c == 0x200e || c == 0x200f || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069)) return "a character that changes text direction (Trojan Source)";
+    if (c >= 0xe0000 && c <= 0xe007f) return "an invisible Unicode tag character, used to hide text from people reading the code";
+    if (c == 0xad || c == 0x34f || c == 0x115f || c == 0x1160 || c == 0x17b4 || c == 0x17b5 || (c >= 0x180b && c <= 0x180f) ||
+        (c >= 0x200b && c <= 0x200d) || (c >= 0x2060 && c <= 0x2064) || (c >= 0x206a && c <= 0x206f) || c == 0x3164 || c == 0xffa0 ||
+        c == 0xfeff || (c >= 0xfff9 && c <= 0xfffb) || (c >= 0xfe00 && c <= 0xfe0d) || (c >= 0xe0100 && c <= 0xe01ef)) return "an invisible character";
+    return null;
+  }
+  static String hex(int c) { String h = Integer.toHexString(c).toUpperCase(Locale.ROOT); return "U+" + "0000".substring(Math.min(4, h.length())) + h; }
+  static void sourceGate(String src) {
+    int line = 1, col = 1;
+    for (int i = 0; i < src.length(); i++) {
+      int c = src.charAt(i), w = 1;
+      if (c >= 0xd800 && c <= 0xdbff && i + 1 < src.length() && src.charAt(i + 1) >= 0xdc00 && src.charAt(i + 1) <= 0xdfff) { c = 0x10000 + ((c - 0xd800) << 10) + (src.charAt(i + 1) - 0xdc00); w = 2; }
+      else if (c >= 0xd800 && c <= 0xdfff) throw new CompileError("a broken character (a lone UTF-16 surrogate) — the file may be damaged", line, col);
+      String k = hiddenKind(c);
+      if (k != null) throw new CompileError(hex(c) + " is " + k + "; Indigent doesn't allow it anywhere in a program, because it can make code look different from what runs", line, col);
+      if (c == 10) { line++; col = 1; } else col += w;
+      i += w - 1;
+    }
+  }
+  // Program output goes to terminals and to AI agents that read it, so the same characters are
+  // shown escaped (a backslash, u, then the code in braces) unless raw output is asked for.
+  static String safeText(String s) {
+    StringBuilder out = null;
+    int from = 0;
+    for (int i = 0; i < s.length(); i++) {
+      int c = s.charAt(i), w = 1;
+      if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length() && s.charAt(i + 1) >= 0xdc00 && s.charAt(i + 1) <= 0xdfff) { c = 0x10000 + ((c - 0xd800) << 10) + (s.charAt(i + 1) - 0xdc00); w = 2; }
+      boolean bad = (c >= 0xd800 && c <= 0xdfff) || hiddenKind(c) != null;
+      if (bad) {
+        if (out == null) out = new StringBuilder();
+        out.append(s, from, i).append("\\u{").append(Integer.toHexString(c).toUpperCase(Locale.ROOT)).append('}');
+        from = i + w;
+      }
+      i += w - 1;
+    }
+    return out == null ? s : out.append(s, from, s.length()).toString();
+  }
+
   // Runs compiler.seed on the source; returns the seed it writes, as JSON text.
   static String compileText(Seed compiler, String src) {
+    sourceGate(src);
     StringBuilder out = new StringBuilder();
     IndigentVM vm = new IndigentVM(compiler, out::append, src);
     try { vm.run(0); }
@@ -1224,11 +1284,15 @@ public final class IndigentVM {
   public static void main(String[] argv) throws IOException {
     PrintStream stdout = new PrintStream(new FileOutputStream(FileDescriptor.out), false, StandardCharsets.UTF_8);
     PrintStream stderr = new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8);
-    String usage = "Usage: java IndigentVM run|build|dis|verify file.ind|file.seed [-o out.seed] [--max-steps N]";
+    String usage = "Usage: java IndigentVM run|build|dis|verify|reproduce file.ind|file.seed [input text] [-o out.seed] [--max-steps N] [--allow input] [--raw-output]";
     long maxSteps = 0;
     List<String> args = new ArrayList<>(Arrays.asList(argv));
     int mi = args.indexOf("--max-steps");
     if (mi >= 0 && mi + 1 < args.size()) { maxSteps = Long.parseLong(args.get(mi + 1)); args.remove(mi + 1); args.remove(mi); }
+    List<String> allowed = new ArrayList<>();
+    int ai = args.indexOf("--allow");
+    if (ai >= 0 && ai + 1 < args.size()) { allowed.addAll(Arrays.asList(args.get(ai + 1).split(","))); args.remove(ai + 1); args.remove(ai); }
+    final boolean rawOut = args.remove("--raw-output");
     argv = args.toArray(new String[0]);
     if (argv.length < 2) { stderr.println(usage); System.exit(2); }
     String cmd = argv[0], file = argv[1];
@@ -1250,7 +1314,17 @@ public final class IndigentVM {
         Seed seed;
         try { seed = loadSeed(seedText); } catch (SeedError e) { stderr.println(file + ": " + e.getMessage()); System.exit(1); return; }
         String input = String.join(" ", Arrays.copyOfRange(argv, 2, argv.length));
-        IndigentVM vm = new IndigentVM(seed, stdout::print, input);
+        // output is granted on the command line; input is granted by giving input text or --allow input
+        List<String> grant = new ArrayList<>(Arrays.asList("output"));
+        if (!input.isEmpty() || allowed.contains("input")) grant.add("input");
+        List<String> missing = new ArrayList<>();
+        for (String a : seed.needs) if (!grant.contains(a)) missing.add(a);
+        if (!missing.isEmpty()) {
+          stderr.println("Indigent didn't run this program: it needs " + String.join(" and ", missing) + ", which " + (missing.size() > 1 ? "weren't" : "wasn't")
+            + " granted — on the command line, give input text after the file name, or add --allow input");
+          System.exit(1); return;
+        }
+        IndigentVM vm = new IndigentVM(seed, s -> stdout.print(rawOut ? s : safeText(s)), input);
         try { vm.run(maxSteps); stdout.flush(); }
         catch (IndigentError e) { stdout.flush(); stderr.println(errorText(e)); System.exit(1); }
         break;
@@ -1272,11 +1346,37 @@ public final class IndigentVM {
           long words = 0;
           for (Fn f : seed.fns) words += f.code.length;
           stdout.println(file + ": verified — " + seed.fns.length + " functions, " + words + " code words, every path type-checked");
+          stdout.println("needs: " + (seed.needs.isEmpty() ? "nothing" : String.join(", ", seed.needs)));
+          stdout.println("sha256: " + sha256(seedText));
         }
+        stdout.flush();
+        break;
+      }
+      case "reproduce": {
+        // proves a seed was built from a source by building it again: no keys or signatures to steal or break
+        String src = null;
+        for (int i = 2; i < argv.length; i++) if (argv[i].toLowerCase(Locale.ROOT).endsWith(".ind")) { src = argv[i]; break; }
+        if (!isSeed || src == null) { stderr.println("Usage: java IndigentVM reproduce program.seed program.ind"); System.exit(2); return; }
+        try { loadSeed(seedText); } catch (SeedError e) { stderr.println(file + ": " + e.getMessage()); System.exit(1); return; }
+        Path cp = findCompiler();
+        if (cp == null) { stderr.println("can't find compiler.seed — put it next to IndigentVM or set INDIGENT_HOME"); System.exit(2); return; }
+        String rebuilt;
+        try { rebuilt = compileText(loadSeed(new String(Files.readAllBytes(cp), StandardCharsets.UTF_8)), new String(Files.readAllBytes(Paths.get(src)), StandardCharsets.UTF_8)); }
+        catch (CompileError e) { stderr.println(src + ":" + e.line + ":" + e.col + ": error: " + e.getMessage()); System.exit(1); return; }
+        if (rebuilt.equals(seedText)) stdout.println("reproduced: " + file + " is exactly what " + src + " compiles to");
+        else { stdout.println("NOT reproduced: " + file + " is not what " + src + " compiles to"); stdout.flush(); System.exit(1); }
         stdout.flush();
         break;
       }
       default: stderr.println(usage); System.exit(2);
     }
+  }
+  static String sha256(String text) {
+    try {
+      byte[] h = java.security.MessageDigest.getInstance("SHA-256").digest(text.getBytes(StandardCharsets.UTF_8));
+      StringBuilder b = new StringBuilder();
+      for (byte x : h) b.append(String.format("%02x", x));
+      return b.toString();
+    } catch (java.security.NoSuchAlgorithmException e) { throw new IllegalStateException(e); }
   }
 }

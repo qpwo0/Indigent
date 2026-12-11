@@ -48,7 +48,11 @@
   // A seed is a self-contained compiled program: a table of types, a pool of constants and a list
   // of functions. Each function has flat code (opcode, operands...), a parallel table of source
   // lines, and names for its slots. Function 0 is the top-level code.
-  const SEED_VERSION = 2;
+  const SEED_VERSION = 3;
+  // Everything a program can do outside its own memory is an ability it must list in its seed and the
+  // host must grant. Nothing is granted by default, and a seed naming an ability this VM doesn't know
+  // is refused, so new abilities can be added later without old VMs granting them by accident.
+  const ABILITIES = ["input", "output"];
   const OPS_TABLE = [
     ["HALT", 0], ["CONST", 1], ["INT", 1], ["POP", 0], ["DUP", 0], ["DUP2", 0], ["LOAD", 1], ["STORE", 1],
     ["GETF", 1], ["SETF", 1], ["GETI", 0], ["SETI", 0], ["LEN", 0], ["SLICE", 2],
@@ -265,6 +269,14 @@
     const types0 = OWN(raw, "types"), consts0 = OWN(raw, "consts"), fns0 = OWN(raw, "fns");
     if (!Array.isArray(types0) || !Array.isArray(consts0) || !Array.isArray(fns0)) fail("types, consts and fns must be lists");
     if (types0.length > LIMITS.types || consts0.length > LIMITS.consts || fns0.length > LIMITS.fns) fail("it is too big");
+    const needs0 = OWN(raw, "needs");
+    if (!Array.isArray(needs0) || needs0.length > 16) fail("needs must be a list of abilities");
+    const needs = [];
+    for (const a of needs0) {
+      if (typeof a !== "string" || !ABILITIES.includes(a)) fail(`it needs ${typeof a === "string" ? "'" + a.slice(0, 40) + "'" : "something"}, which this VM doesn't know`);
+      if (needs.includes(a)) fail(`it lists '${a}' twice`);
+      needs.push(a);
+    }
     if (!fns0.length) fail("it has no functions");
 
     // ---- types
@@ -459,6 +471,7 @@
             if (!isWhole(a) || a < 0 || a >= BSIG.length) bad(`built-in ${a} doesn't exist`);
             const nm = BSIG[a], k = b, et = c;
             if (et !== -1) typ(et);
+            if (nm === "io.input" && !needs.includes("input")) bad("it reads input but doesn't list input in needs");
             const need = { "io.input": 0, "math.pow": 2, "math.maxi": 2, "math.mini": 2, "math.maxr": 2, "math.minr": 2, "s.has": 2, "s.starts": 2, "s.ends": 2,
               "s.find": 2, "s.replace": 3, "s.repeat": 2, "s.split": 2, "l.has": 2, "l.find": 2, "l.join": 2, "l.add": 2, "l.insert": 3, "l.remove": 2 }[nm];
             if (k !== (need === undefined ? 1 : need)) bad(`${nm} takes ${need === undefined ? 1 : need} values, not ${k}`);
@@ -502,7 +515,7 @@
           case COPY: { const r = R(typ(a)), v = pop(); if (!fits(v, r)) bad("COPY is told the wrong type"); push(v); break; }
           case SETALL: { const v = pop(), o = pop(); if (v[0] !== "S" || v !== o) bad("SETALL needs two of the same kel"); break; }
           case FILL: { const r = R(typ(a)); if (r === "N") bad("can't fill with nothing"); want(r); want("I"); push("L(" + r + ")"); break; }
-          case SAY: case WRITE: want("T"); break;
+          case SAY: case WRITE: if (!needs.includes("output")) bad("it writes output but doesn't list output in needs"); want("T"); break;
           case TOINT: num(); push("I"); break;
           case PARSEI: want("T"); push("I"); break;
           case PARSER: want("T"); push("R"); break;
@@ -514,7 +527,7 @@
         if (falls) { if (next >= n) bad("the code can run past its end"); enter(next, st, pc); }
       }
     });
-    const seed = { magic: "indigent-seed", version: SEED_VERSION, types, consts, fns };
+    const seed = { magic: "indigent-seed", version: SEED_VERSION, needs, types, consts, fns };
     verified.set(raw, seed); verified.set(seed, seed);
     return seed;
   }
@@ -747,6 +760,47 @@
     return lines.join("\n");
   }
 
+  // ===================================================================== the source gate
+  // Characters that can make code look different from what runs (Trojan Source, CVE-2021-42574),
+  // hide text from people or AI reviewers (zero-width and Unicode tag characters), or drive a
+  // terminal are refused anywhere in a program, comments and texts included. Names in code are
+  // plain ASCII, so look-alike letters can't disguise them. The same rules are in IndigentVM.java.
+  function hiddenKind(c) {
+    if ((c < 0x20 && c !== 9 && c !== 10 && c !== 13) || (c >= 0x7f && c <= 0x9f)) return "a control character";
+    if (c === 0x61c || c === 0x200e || c === 0x200f || (c >= 0x202a && c <= 0x202e) || (c >= 0x2066 && c <= 0x2069)) return "a character that changes text direction (Trojan Source)";
+    if (c >= 0xe0000 && c <= 0xe007f) return "an invisible Unicode tag character, used to hide text from people reading the code";
+    if (c === 0xad || c === 0x34f || c === 0x115f || c === 0x1160 || c === 0x17b4 || c === 0x17b5 || (c >= 0x180b && c <= 0x180f) ||
+        (c >= 0x200b && c <= 0x200d) || (c >= 0x2060 && c <= 0x2064) || (c >= 0x206a && c <= 0x206f) || c === 0x3164 || c === 0xffa0 ||
+        c === 0xfeff || (c >= 0xfff9 && c <= 0xfffb) || (c >= 0xfe00 && c <= 0xfe0d) || (c >= 0xe0100 && c <= 0xe01ef)) return "an invisible character";
+    return null;
+  }
+  const hex = c => "U+" + c.toString(16).toUpperCase().padStart(4, "0");
+  function sourceGate(src) {
+    let line = 1, col = 1;
+    for (let i = 0; i < src.length; i++) {
+      let c = src.charCodeAt(i), w = 1;
+      if (c >= 0xd800 && c <= 0xdbff && i + 1 < src.length && src.charCodeAt(i + 1) >= 0xdc00 && src.charCodeAt(i + 1) <= 0xdfff) { c = 0x10000 + ((c - 0xd800) << 10) + (src.charCodeAt(i + 1) - 0xdc00); w = 2; }
+      else if (c >= 0xd800 && c <= 0xdfff) throw new CompileError("a broken character (a lone UTF-16 surrogate) — the file may be damaged", line, col);
+      const k = hiddenKind(c);
+      if (k) throw new CompileError(`${hex(c)} is ${k}; Indigent doesn't allow it anywhere in a program, because it can make code look different from what runs`, line, col);
+      if (c === 10) { line++; col = 1; } else col += w;
+      i += w - 1;
+    }
+  }
+  // Program output goes to terminals and to AI agents that read it, so the same characters are
+  // shown escaped, as \u{...}, unless raw output is asked for.
+  function safeText(s) {
+    let out = "", from = 0;
+    for (let i = 0; i < s.length; i++) {
+      let c = s.charCodeAt(i), w = 1;
+      if (c >= 0xd800 && c <= 0xdbff && i + 1 < s.length && s.charCodeAt(i + 1) >= 0xdc00 && s.charCodeAt(i + 1) <= 0xdfff) { c = 0x10000 + ((c - 0xd800) << 10) + (s.charCodeAt(i + 1) - 0xdc00); w = 2; }
+      const bad = (c >= 0xd800 && c <= 0xdfff) || hiddenKind(c);
+      if (bad) { out += s.slice(from, i) + "\\u{" + c.toString(16).toUpperCase() + "}"; from = i + w; }
+      i += w - 1;
+    }
+    return from ? out + s.slice(from) : s;
+  }
+
   // ===================================================================== host: compiling with compiler.seed
   // The compiler is itself a seed. It reads source with kiri(), writes the compiled seed with kana,
   // and reports a mistake by stopping with "@line:col:message".
@@ -755,6 +809,7 @@
 
   function seedOf(src, opts) {
     if (!compilerSeed) throw new Error("the Indigent compiler (compiler.seed) isn't loaded");
+    sourceGate(src);
     let out = "";
     const vm = new VM(compilerSeed, s => { out += s; }, src);
     try { vm.run(opts && opts.maxSteps); }
@@ -781,10 +836,14 @@
     try { return JSON.parse(text); } catch (e) { throw new SeedError("this isn't a readable Indigent seed"); }
   }
 
+  // opts.grant lists the abilities the host allows, e.g. ["input", "output"]; nothing is granted otherwise
   function runSeed(seed, out, opts) {
     let vm;
     try { vm = new VM(typeof seed === "string" ? parseSeed(seed) : seed, out || (s => (typeof process !== "undefined" ? process.stdout.write(s) : console.log(s))), opts && opts.input); }
     catch (e) { if (e instanceof SeedError) return { ok: false, phase: "load", kind: "SeedError", error: e.message, line: 0, trace: [], steps: 0 }; throw e; }
+    const granted = (opts && opts.grant) || [];
+    const missing = verify(seed).needs.filter(a => !granted.includes(a));
+    if (missing.length) return { ok: false, phase: "grant", kind: "NotGranted", error: `it needs ${missing.join(" and ")}, which ${missing.length > 1 ? "weren't" : "wasn't"} granted`, missing, line: 0, trace: [], steps: 0 };
     try { vm.run(opts && opts.maxSteps); return { ok: true, steps: vm.steps }; }
     catch (e) {
       if (e instanceof RuntimeError) return { ok: false, phase: "runtime", kind: e.kind, error: e.message, line: e.line, trace: e.trace || [], steps: vm.steps };
@@ -815,11 +874,12 @@
   function errorText(r) {
     if (r.phase === "compile") return `line ${r.line}, col ${r.col}: ${r.error}`;
     if (r.phase === "load") return `Indigent refused to run this seed:\n${r.error}`;
+    if (r.phase === "grant") return `Indigent didn't run this program: ${r.error}${r.hint || ""}`;
     return `Indigent stopped on line ${r.line} (${kindText(r.kind)}):\n${r.error}${traceText(r.trace)}`;
   }
 
   // ===================================================================== exports
-  const Indigent = { useCompiler, seedOf, run, runSeed, verify, parseSeed, disassemble, errorText, traceText, kindText, fmtDouble, CompileError, RuntimeError, SeedError, VM, LIMITS, OPS: OPS_TABLE.map(x => x[0]) };
+  const Indigent = { useCompiler, seedOf, run, runSeed, verify, parseSeed, sourceGate, safeText, ABILITIES, disassemble, errorText, traceText, kindText, fmtDouble, CompileError, RuntimeError, SeedError, VM, LIMITS, OPS: OPS_TABLE.map(x => x[0]) };
   if (typeof module !== "undefined" && module.exports) module.exports = Indigent;
   else root.Indigent = Indigent;
 
@@ -833,12 +893,12 @@
       const out = s => {
         total += s.length;
         if (total > 2000000) throw new RuntimeError("OutputLimit", "stopped: the program printed more than 2 MB", undefined);
-        buf += s;
+        buf += safeText(s);
         if (buf.length > 8192 || Date.now() - last > 60) flush();
       };
       const t0 = Date.now();
       let r;
-      try { r = run(m.data.src, out, { input: m.data.input || "" }); }
+      try { r = run(m.data.src, out, { input: m.data.input || "", grant: ["input", "output"] }); }
       catch (e) { r = { ok: false, phase: "internal", error: String(e && e.message || e) }; }
       flush();
       self.postMessage(Object.assign({ type: "done", ms: Date.now() - t0 }, r));
@@ -850,9 +910,15 @@
     const fs = require("fs"), path = require("path");
     useCompiler(JSON.parse(fs.readFileSync(path.join(__dirname, "compiler.seed"), "utf8")));
     const [cmd, file, ...rest] = process.argv.slice(2);
-    const usage = "Usage: node indigent.js run|build|dis|verify file.ind|file.seed [-o out.seed] [--max-steps N]";
+    const usage = "Usage: node indigent.js run|build|dis|verify|reproduce file.ind|file.seed [input text] [-o out.seed] [--max-steps N] [--allow input] [--raw-output]";
     if (!cmd || !file) { console.error(usage); process.exit(2); }
     const raw = fs.readFileSync(file, "utf8");
+    // the seed exactly as a file holds it: the file itself, or what the compiler writes for a source file
+    let seedTextCache = null;
+    const seedText = () => {
+      if (seedTextCache === null) seedTextCache = /\.seed$/i.test(file) ? raw : JSON.stringify(getSeed());
+      return seedTextCache;
+    };
     const getSeed = () => {
       if (/\.seed$/i.test(file)) { try { return verify(parseSeed(raw)); } catch (e) { if (e instanceof SeedError) { console.error(`${file}: ${e.message}`); process.exit(1); } throw e; } }
       try { return seedOf(raw); }
@@ -860,11 +926,35 @@
     };
     const mi = rest.indexOf("--max-steps");
     const maxSteps = mi >= 0 ? +rest.splice(mi, 2)[1] : undefined;
+    const ai = rest.indexOf("--allow");
+    const allowed = ai >= 0 ? rest.splice(ai, 2)[1].split(",") : [];
+    const ri = rest.indexOf("--raw-output");
+    const rawOut = ri >= 0 && !!rest.splice(ri, 1);
     if (cmd === "run") {
-      const r = runSeed(getSeed(), s => process.stdout.write(s), { input: rest.join(" "), maxSteps });
+      // output is granted on the command line; input is granted by giving input text or --allow input
+      const input = rest.join(" ");
+      const grant = ["output"].concat(input !== "" || allowed.includes("input") ? ["input"] : []);
+      const r = runSeed(getSeed(), s => process.stdout.write(rawOut ? s : safeText(s)), { input, maxSteps, grant });
+      if (r.phase === "grant") r.hint = " — on the command line, give input text after the file name, or add --allow input";
       if (!r.ok) { console.error(errorText(r)); process.exitCode = 1; }
     } else if (cmd === "dis") console.log(disassemble(getSeed()));
-    else if (cmd === "verify") { const s = getSeed(); console.log(`${file}: verified — ${s.fns.length} functions, ${s.fns.reduce((n, f) => n + f.code.length, 0)} code words, every path type-checked`); }
+    else if (cmd === "verify") {
+      const s = getSeed();
+      console.log(`${file}: verified — ${s.fns.length} functions, ${s.fns.reduce((n, f) => n + f.code.length, 0)} code words, every path type-checked`);
+      console.log(`needs: ${s.needs.length ? s.needs.join(", ") : "nothing"}`);
+      console.log(`sha256: ${require("crypto").createHash("sha256").update(seedText(), "utf8").digest("hex")}`);
+    }
+    else if (cmd === "reproduce") {
+      // proves a seed was built from a source by building it again: no keys or signatures to steal or break
+      const src = rest.find(x => /\.ind$/i.test(x));
+      if (!/\.seed$/i.test(file) || !src) { console.error("Usage: node indigent.js reproduce program.seed program.ind"); process.exit(2); }
+      getSeed();
+      let b;
+      try { b = JSON.stringify(seedOf(fs.readFileSync(src, "utf8"))); }
+      catch (e) { if (e instanceof CompileError) { console.error(`${src}:${e.line}:${e.col}: error: ${e.message}`); process.exit(1); } throw e; }
+      if (raw === b) console.log(`reproduced: ${file} is exactly what ${src} compiles to`);
+      else { console.log(`NOT reproduced: ${file} is not what ${src} compiles to`); process.exitCode = 1; }
+    }
     else if (cmd === "build") {
       const oi = rest.indexOf("-o");
       const name = oi >= 0 ? rest[oi + 1] : file.replace(/\.[^.\/\\]+$/, "") + ".seed";

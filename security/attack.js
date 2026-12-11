@@ -17,8 +17,7 @@ function attempt(seed, opts = {}) {
   let out = 0;
   try {
     const sd = typeof seed === "string" ? seed : JSON.stringify(seed);
-    const r = S.runSeedText ? S.runSeedText(sd, s => { out += s.length; }, { maxSteps: 2000000, ...opts })
-                            : S.runSeed(JSON.parse(sd), s => { out += s.length; }, { maxSteps: 2000000, ...opts });
+    const r = S.runSeed(JSON.parse(sd), s => { out += s.length; }, { maxSteps: 2000000, grant: ["input", "output"], ...opts });
     if (r.ok) return "ran";
     if (r.phase === "load") return "rejected";
     if (r.kind === "StepLimit") return "budget";
@@ -50,6 +49,10 @@ add("type confusion: say a list", s => { const lt = s.types.findIndex(t => t.k =
 add("type confusion: list as a kel", s => { const lt = s.types.findIndex(t => t.k === "list"); s.fns[0].code.unshift(47, 0, lt, 8, 0, 3); s.fns[0].lines.unshift(1, 0, 0, 1, 0, 1); });
 add("slot read before it is set", s => { s.fns[0].code.unshift(6, 0, 3); s.fns[0].lines.unshift(1, 0, 1); });
 add("ret value from top level", s => { s.fns[0].code.unshift(2, 1, 43); s.fns[0].lines.unshift(1, 0, 1); });
+add("reads input without listing it", s => { s.needs = ["output"]; s.fns[0].code.unshift(44, 0, 0, -1, 3); s.fns[0].lines.unshift(1, 0, 0, 0, 1); });
+add("writes output without listing it", s => { s.needs = []; });
+add("needs an unknown ability", s => { s.needs = ["output", "network"]; });
+add("lists an ability twice", s => { s.needs = ["output", "output"]; });
 add("kel holding itself", s => { s.types.push({ k: "shape", name: "Loop", fields: [["me", s.types.length]] }); });
 add("falls off the end", s => { s.fns[0].code.pop(); s.fns[0].lines.pop(); });
 add("empty code", s => { s.fns[0].code = []; s.fns[0].lines = []; });

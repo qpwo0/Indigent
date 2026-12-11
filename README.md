@@ -35,7 +35,12 @@ independently to prove it matches its source. See `SECURITY.md`; the main checks
 
     node security/ddc.js                 # the trusting-trust check
     node security/attack.js 20000        # hostile and corrupted seeds
-    node indigent.js verify program.seed # check a seed without running it
+    node security/diff-fuzz.js 1500      # random programs, run three independent ways
+    node indigent.js verify program.seed # check a seed, and see what it may do, without running it
+    node indigent.js reproduce program.seed program.ind   # prove a seed is what its source compiles to
+
+A program can only use the abilities its seed lists and you grant. On the command line, output is
+granted; input is granted by giving input text after the file name, or with `--allow input`.
 
 ## Checking that this copy is intact
 
@@ -51,4 +56,4 @@ independently to prove it matches its source. See `SECURITY.md`; the main checks
 Invented keywords (ven, sil, olo, zo, pas, mor, kel, kan…), indentation blocks, static types,
 kels with ! for change, nis/tov contracts, checked indexes and overflow, units of measure (mira),
 range types (tal 1 ta 6) proved by the compiler where possible, unit-generic functions (olo f[u](…)),
-and seeds (format 2) that are verified before they run.
+and seeds (format 3) that are verified before they run and list every ability they use.
