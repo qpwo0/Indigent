@@ -1,0 +1,718 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sprout playground</title>
+<meta name="claude:search" content="A playground for Sprout, an original programming language whose every keyword is an invented word (ven, sil, olo, zo, pas, mor, kan) and whose compiler is written in Sprout itself and compiles itself. You write code in a highlighted editor, press Run to compile it into a seed (Sprout bytecode) and run it on the Sprout VM, and see output or an error with its chain of calls. Below are a language tour, a glossary of Sprout words and an explanation of the self-hosting compiler. It resembles an online compiler explorer or language sandbox.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600&family=Nunito+Sans:opsz,wght@6..12,400;6..12,700&family=JetBrains+Mono:wght@400;600&display=swap">
+<style>
+/* VOICE: friendly but exact — a real compiler you want to poke at.
+   IDEA: a gardener's seed tray: a dark soil editor where code is compiled (by a compiler grown from its own seed) and run on the VM.
+   PICTURE: the live playground itself — editor, output and the seed's bytecode, large, at the top.
+   COLOUR and TYPE: soil green #10221a editor, leaf #8fd14f accent, seed-yellow strings; Fredoka titles, Nunito Sans body, JetBrains Mono code.
+   LAYOUT: modest title strip, playground full width, then tour cards, a built-ins table, how it works. */
+:root{color-scheme:light dark;--bg:light-dark(#f2f7ec,#0b1510);--ink:light-dark(#13231a,#e2eddb);--mute:light-dark(#4b6150,#9db3a1);--card:light-dark(#fff,#11201a);--line:light-dark(#d3e1c9,#223629);--leaf:#8fd14f;--deep:light-dark(#2d6b1d,#a6e070);--ed:#10221a;--edink:#e4efdd}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 "Nunito Sans",system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Fredoka,"Nunito Sans",sans-serif;font-weight:600;line-height:1.05;text-wrap:balance;margin:0}
+code,pre,textarea{font-family:"JetBrains Mono",ui-monospace,Menlo,Consolas,monospace}
+.band{padding:clamp(24px,4vw,56px) max(5vw,16px)}.wrap{max-width:1240px;margin:0 auto}
+button{font:inherit;cursor:pointer}:focus-visible{outline:3px solid var(--leaf);outline-offset:2px}
+pre,.scroll{overflow-x:auto}code{overflow-wrap:anywhere}html{scroll-padding-top:24px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{padding-bottom:18px}
+.brand{display:flex;align-items:center;gap:14px;flex-wrap:wrap}
+.brand svg{width:46px;height:46px;flex:none}
+.brand h1{font-size:clamp(32px,5vw,44px)}
+.brand h1 small{font-size:.5em;color:var(--deep);margin-left:6px}
+.brand p{margin:0;color:var(--mute);flex:1 1 320px}
+.nav{display:flex;gap:18px;flex-wrap:wrap;margin-top:10px;font-weight:700}
+.nav a{color:var(--deep);text-decoration:none}.nav a:hover{text-decoration:underline}
+</style>
+<header class="band top"><div class="wrap">
+  <div class="brand">
+    <svg viewBox="0 0 48 48" aria-hidden="true"><path d="M24 44V22" stroke="#4f9a2c" stroke-width="4" stroke-linecap="round"/><path d="M24 26C24 14 15 8 5 9c0 11 8 17 19 17Z" fill="#8fd14f"/><path d="M24 24c0-10 8-15 18-14 0 10-8 15-18 14Z" fill="#5fae34"/><ellipse cx="24" cy="44" rx="13" ry="3" fill="#6b4a2b" opacity=".55"/></svg>
+    <h1>Sprout</h1>
+    <p>A programming language with words of its own — <code>ven</code>, <code>sil</code>, <code>olo</code>, <code>zo</code>, <code>pas</code>, <code>mor</code>, <code>kan</code> — whose compiler is written in Sprout and compiles itself. Programs become <em>seeds</em>, Sprout's own bytecode, and run on the Sprout VM.</p>
+  </div>
+  <nav class="nav"><a href="#play">Playground</a><a href="#tour">Language tour</a><a href="#words">Words of Sprout</a><a href="#notes">How it works</a></nav>
+</div></header>
+
+<style>
+.play{padding-top:0}
+.bar{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin-bottom:12px}
+.chip{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:9px 14px;min-height:44px;font-size:15px}
+.chip[aria-pressed=true]{background:var(--deep);border-color:var(--deep);color:var(--bg);font-weight:700}
+.run{background:var(--leaf);color:#10221a;border:0;border-radius:12px;padding:10px 22px;min-height:44px;font-weight:700;font-size:16px;box-shadow:0 3px 0 #4f9a2c}
+.run:active{transform:translateY(2px);box-shadow:0 1px 0 #4f9a2c}
+.run:disabled{opacity:.55;cursor:wait}
+.run.stop{background:#ff8a80;box-shadow:0 3px 0 #b3261e}
+.ghost{background:none;border:1px solid var(--line);color:var(--ink);border-radius:12px;padding:10px 14px;min-height:44px}
+.grid{display:grid;grid-template-columns:minmax(0,1.3fr) minmax(0,1fr);gap:14px}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.pane{background:var(--ed);color:var(--edink);border-radius:16px;overflow:hidden;display:flex;flex-direction:column;box-shadow:0 10px 30px -18px #000a}
+.ph{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:0 14px;min-height:44px;font-size:13px;color:#9db3a1;border-bottom:1px solid #1f3a2a}
+.tabs{display:flex;gap:2px;align-self:stretch}
+.tab{background:none;border:0;color:#9db3a1;padding:0 12px;font-size:14px;border-bottom:2px solid transparent;min-height:44px}
+.tab[aria-selected=true]{color:#fff;border-color:var(--leaf);font-weight:700}
+.ed{display:grid;grid-template-columns:auto minmax(0,1fr);height:min(64vh,540px);min-height:340px}
+.gut{margin:0;padding:14px 10px 14px 14px;text-align:right;color:#56705e;user-select:none;overflow:hidden;font-size:15px;line-height:24px}
+.gut .e{color:#ff8a80;font-weight:600}
+.code{position:relative}
+.code pre,.code textarea{position:absolute;inset:0;margin:0;padding:14px 16px 14px 6px;font-size:15px;line-height:24px;white-space:pre;tab-size:4;overflow:auto;border:0}
+.code pre{pointer-events:none;color:var(--edink)}
+.code textarea{background:transparent;color:transparent;caret-color:#cdf7a0;resize:none;outline:none}
+.code textarea::selection{background:#8fd14f55;color:transparent}
+@media(max-width:600px){.gut,.code pre,.code textarea{font-size:16px;line-height:25px}}
+.k{color:#a6e070}.ty{color:#7fd8c4}.s{color:#f2c879}.n{color:#f6a27f}.c{color:#6f8a76;font-style:italic}.b{color:#7fcbe9}.f{color:#fff;font-weight:600}.i{color:#a6e070}
+.out{flex:1;margin:0;padding:14px 16px;font-size:14.5px;line-height:1.6;white-space:pre-wrap;overflow:auto;height:min(64vh,540px);min-height:240px}
+.out.csrc{white-space:pre;font-size:13px;line-height:1.5;color:#cfe0c8}
+.out .muted{color:#6f8a76}
+.out .er{display:block;margin-top:6px;padding:10px 12px;border-radius:10px;background:#3a1714;color:#ffd1cc;white-space:pre-wrap}
+.out .er b{color:#ff8a80}
+.out .ce{background:#3a2a10;color:#ffe2b0}.out .ce b{color:#f2c879}
+.note{font-size:13px;color:var(--mute);margin:10px 0 0}
+.inrow{display:grid;grid-template-columns:auto minmax(0,1fr);gap:10px;align-items:start;margin-top:12px}
+.inrow label{font-weight:700;padding-top:10px;font-size:14px}
+.inrow textarea{width:100%;min-height:44px;font:15px/1.5 "JetBrains Mono",monospace;padding:9px 12px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);resize:vertical}
+@media(max-width:600px){.inrow{grid-template-columns:minmax(0,1fr)}.inrow label{padding-top:0}.inrow textarea{font-size:16px}}
+</style>
+<section class="band play" id="play"><div class="wrap">
+  <div class="bar" id="ex" role="group" aria-label="Example programs"></div>
+  <div class="grid">
+    <div class="pane">
+      <div class="ph"><span id="fname">hello.sp</span><span>Tab / Shift+Tab indent · Ctrl/⌘ + Enter runs</span></div>
+      <div class="ed">
+        <pre class="gut" id="gut" aria-hidden="true">1</pre>
+        <div class="code">
+          <pre id="hl" aria-hidden="true"></pre>
+          <textarea id="src" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Sprout code editor"></textarea>
+        </div>
+      </div>
+    </div>
+    <div class="pane">
+      <div class="ph">
+        <div class="tabs" role="tablist"><button class="tab" role="tab" id="tOut" aria-selected="true">Output</button><button class="tab" role="tab" id="tC" aria-selected="false">Bytecode</button></div>
+        <span id="stat">Loading the compiler…</span>
+      </div>
+      <pre class="out" id="out" aria-live="polite"><span class="muted">Press Run to compile and run your program.</span></pre>
+    </div>
+  </div>
+  <div class="inrow"><label for="inp">kiri() input</label><textarea id="inp" rows="1" spellcheck="false" placeholder="Text your program can read with kiri()"></textarea></div>
+  <div class="bar" style="margin-top:12px">
+    <button class="run" id="run" disabled>▶ Run</button>
+    <button class="ghost" id="copy">Copy code</button>
+    <button class="ghost" id="copyC">Copy seed</button>
+    <button class="ghost" id="reset">Reset example</button>
+  </div>
+  <p class="note">Run hands your code to the Sprout compiler — itself a seed, running on the VM — and then runs the seed it produces, in the background so the page never freezes. Stop ends a program that runs too long. Try the example called “The compiler”: it is the compiler's own source, and running it compiles whatever you type in the input box.</p>
+</div></section>
+
+<style>
+.sec h2{font-size:clamp(28px,4vw,38px);margin-bottom:8px}
+.lede{color:var(--mute);max-width:68ch;margin:0 0 22px}
+.cards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,340px),1fr));gap:14px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px;display:flex;flex-direction:column;gap:10px}
+.card h3{font-size:21px}.card p{margin:0;color:var(--mute);font-size:15.5px}
+.card pre{margin:0;background:var(--ed);color:var(--edink);border-radius:10px;padding:12px 14px;font-size:13.5px;line-height:1.55;flex:1}
+.card button{align-self:flex-start;background:none;border:0;color:var(--deep);font-weight:700;padding:10px 0;min-height:44px}
+</style>
+<section class="band sec" id="tour"><div class="wrap">
+  <h2>Language tour</h2>
+  <p class="lede">Every keyword in Sprout is a word made up for it, so a program reads like Sprout and nothing else. Blocks are indented lines, a line is a statement, and notes start with <code>~</code>. Every snippet opens in the playground.</p>
+  <div class="cards" id="cards"></div>
+</div></section>
+
+<style>
+table{width:100%;border-collapse:collapse;background:var(--card);border:1px solid var(--line);border-radius:16px;overflow:hidden;font-size:15px}
+th,td{text-align:left;padding:10px 14px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:13px;color:var(--mute);font-weight:700}
+td code{color:var(--deep);font-weight:600;white-space:pre-wrap}
+tr:last-child td{border-bottom:0}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 14px;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mute)}.stack td:empty{display:none}}
+</style>
+<section class="band sec" id="words"><div class="wrap">
+  <h2>Words of Sprout</h2>
+  <p class="lede">The whole vocabulary: keywords, types, and the built-in functions on numbers, text and lists.</p>
+  <table class="stack"><thead><tr><th>Word</th><th>Meaning</th><th>Example</th></tr></thead><tbody id="bi"></tbody></table>
+</div></section>
+
+<style>
+.notes{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:22px}
+.notes h3{font-size:20px;margin-bottom:6px}.notes p{margin:0;color:var(--mute)}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:4px 0 26px;font-weight:700}
+.flow span{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:8px 12px}
+.flow i{color:var(--deep);font-style:normal}
+.cmd{background:var(--ed);color:var(--edink);border-radius:12px;padding:14px 16px;font-size:14px;line-height:1.7;margin:10px 0 0}
+footer{padding:28px max(5vw,16px) 40px;color:var(--mute);font-size:14px;text-align:center}
+</style>
+<section class="band sec" id="notes"><div class="wrap">
+  <h2>How it works</h2>
+  <p class="lede">Sprout compiles itself. The compiler is a Sprout program; it was built once with a temporary helper, then compiled its own source, and has done so ever since. The only part written in another language is the small machine that runs seeds.</p>
+  <div class="flow" aria-label="Pipeline"><span>Your code</span><i>→</i><span>Sprout compiler <small>(written in Sprout, running as a seed)</small></span><i>→</i><span>Seed <small>(bytecode)</small></span><i>→</i><span>Sprout VM</span></div>
+  <div class="notes">
+    <div><h3>A compiler that grows from its own seed</h3><p>The compiler is 3,029 lines of Sprout: words and marks, the shape of the program, type checking and code writing. Compiled by itself, it produces a seed that is byte-for-byte identical to the one that compiled it — the fixed point that shows it really builds itself.</p></div>
+    <div><h3>The one borrowed piece</h3><p>Every computer program needs something to run on. Sprout's is the VM, in two identical versions: 819 lines of Java for running Sprout on a computer, and 526 lines of JavaScript for this page, because browsers don't run Java. It knows 60 instructions and nothing about Sprout's syntax; parsing, checking and compiling all happen in Sprout.</p></div>
+    <div><h3>Units that travel with numbers</h3><p><code>mira</code> declares a unit, alone (<code>mira m</code>) or from others (<code>mira N : kg*m/s^2</code>). Every number carries its unit through every calculation: km and m convert by themselves, metres plus seconds is a compile error, a square root halves the powers, and results are shown with the best-fitting name. A function written <code>olo hyp[u](…)</code> works for any unit, and the compiler works out <code>u</code> at each call.</p></div>
+    <div><h3>Ranges the compiler proves</h3><p>A type like <code>tal 1 ta 6</code> or <code>dek m 0.0 ta 300.0</code> only holds those values. The compiler tracks what each value can be, through arithmetic, loops, <code>nis</code> contracts and conditions that return early. When it can prove a value fits, there is no check; when it can prove it never fits, the program doesn't compile; anything else is checked as the program runs.</p></div>
+    <div><h3>Change is marked</h3><p><code>ven</code> makes a value that never changes; <code>sil</code> makes one that can. A kel function that changes its kel has <code>!</code> in its name, and every call writes the <code>!</code> too, so change is visible wherever it happens.</p></div>
+    <div><h3>Promises in the open</h3><p><code>nis</code> states what a function needs; <code>tov</code> states what it promises about <code>ula</code>, its result. Both sit at the top of the function and are checked on every call; a broken one stops the program and quotes the condition.</p></div>
+    <div><h3>Safe all the way down</h3><p>Types are checked before anything runs, unused names are errors, every <code>mor</code> must cover every case. While running, every index is checked, <code>tal</code> overflow and division by zero stop the program, recursion is limited, and errors show the chain of calls.</p></div>
+    <div><h3>From a terminal</h3><p>With Node.js, the same files run anywhere:</p>
+      <pre class="cmd">node sprout.js run   hello.sp
+node sprout.js build hello.sp
+node sprout.js run   hello.seed
+node sprout.js build compiler.sp -o compiler.seed</pre><p>With Java: <code>javac SproutVM.java</code>, then <code>java SproutVM run hello.sp</code>.</p></div>
+  </div>
+</div></section>
+<footer>Sprout was designed and built from scratch in one conversation. Not yet included: maps, choice types and modules.</footer>
+
+<script src="sprout.js"></script>
+<script>
+{
+const EX = [
+ ["Hello", "hello.sp", `~ Code runs from the top. Text fills in [values] by itself.
+ven name : "world"
+kan "Hello, [name]!"
+
+ven apples : 3
+ven price : 0.5
+kan "[apples] apples cost [apples * price] euros"`],
+ ["ven & sil", "values.sp", `~ ven makes a fixed value. sil makes one that can change.
+ven limit : 5
+sil total : 0
+
+pas i ov 1 ta limit
+    total : total + i
+kan "1 + 2 + ... + [limit] = [total]"
+
+~ Try it: remove the ~ below and press Run.
+~ limit : 6`],
+ ["Kels", "vek.sp", `kel Vek
+    x dek
+    y dek
+
+    olo lar() ru dek : nu.kar(x * x + y * y)
+
+    olo plus(o Vek) ru Vek : Vek(x: x + o.x, y: y + o.y)
+
+    ~ a name ending in ! marks a function that changes its kel
+    olo skal!(k dek)
+        x : x * k
+        y : y * k
+
+ven a : Vek(x: 3, y: 4)
+sil b : a             ~ a copy: changing b leaves a alone
+b.skal!(2)            ~ the ! shows the change where it happens
+
+kan a
+kan b
+kan "length of a: [a.lar()]"
+kan "a + b = [a.plus(b)]"
+kan "a = Vek(x: 3, y: 4)? [a = Vek(x: 3, y: 4)]"`],
+ ["Mor", "mor.sp", `olo describe(n tal) ru ser : mor n % 15
+    0 : "FizzBuzz"
+    3, 6, 9, 12 : "Fizz"
+    5, 10 : "Buzz"
+    zal : n tu ser
+
+pas n ov 1 ta 15
+    kana describe(n) + " "
+kan
+
+ven score : 83
+ven grade : mor score
+    90 ta 100 : "A"
+    80 tai 90 : "B"
+    65 tai 80 : "C"
+    zal : "keep going"
+kan "score [score] is a [grade]"`],
+ ["Promises", "promises.sp", `~ nis: what must be true when the function is called
+~ tov: what the function promises about its result, ula
+olo klamp(x tal, lo tal, hi tal) ru tal
+    nis lo <= hi
+    tov ula >= lo, ula <= hi
+    zo x < lo ka tem lo
+    zo x > hi ka tem hi
+    tem x
+
+olo sloppy(x tal) ru tal
+    tov ula >= 0
+    tem x          ~ forgot the negative case
+
+kan klamp(15, 0, 10)
+kan klamp(-3, 0, 10)
+kan sloppy(5)
+kan sloppy(-5)`],
+ ["Primes", "primes.sp", `ven n : 60
+ven composite : pila(n + 1, nai)
+ven primes [tal] : []
+
+pas i ov 2 ta n
+    zo composite[i] ka vel
+    primes.pon(i)
+    pas j ov i * i ta n sal i
+        composite[j] : ya
+
+kan "[primes.lar] primes up to [n]:"
+kan primes.jun(", ")
+kan "sum [primes.som()], the last five [primes[primes.lar - 5 tai primes.lar]]"`],
+ ["Words", "words.sp", `ven sentence : "the quick brown fox jumps over the lazy dog the end"
+ven words : sentence.sek(" ")
+
+ven unique [ser] : []
+pas w ov words
+    zo na unique.kon(w) ka unique.pon(w)
+kan "[words.lar] words, [unique.lar] different"
+
+sil longest : ""
+sil at : 0
+pas i, w ov unique
+    zo w.lar > longest.lar
+        longest : w
+        at : i
+kan "longest: [longest.mayu()] (word #[at + 1])"
+kan unique.ord()`],
+ ["Safety", "safety.sp", `~ Reading past the end of a list, or counting past the largest tal,
+~ doesn't quietly give a wrong answer: the VM stops with a clear message.
+ven scores : [90, 75, 60]
+kan scores[2]
+
+sil big : 2147483647
+kan big
+
+kan scores[3]   ~ there is no index 3`],
+ ["Traces", "traces.sp", `~ When something goes wrong deep inside, the VM reports
+~ the whole chain of calls that led there.
+olo find(users [ser], id tal) ru ser
+    nis id >= 0
+    zo id < users.lar ka tem users[id]
+    drun "no user with id [id]"
+
+olo greet(users [ser], id tal)
+    kan "hello, [find(users, id)]"
+
+olo greet_all(users [ser], ids [tal])
+    pas id ov ids
+        greet(users, id)
+
+greet_all(["ada", "grace", "edsger"], [0, 2, 5])`],
+ ["Input", "input.sp", `~ kiri() gives the text typed in the input box below the editor.
+ven given : kiri()
+ven parts : given.sek(" ")
+sil total : 0
+pas p ov parts
+    total : total + (p tu tal)
+kan "[parts.lar] numbers, total [total]"`, "4 8 15 16 23 42"],
+ ["Units", "units.sp", `~ mira declares a unit. Units made from others convert by themselves.
+mira m
+mira s
+mira kg
+mira km : 1000 m
+mira h : 3600 s
+mira N : kg*m/s^2
+
+ven trip : 42.195 km
+ven time : 2.0 h + 1800.0 s       ~ s is turned into h before adding
+ven speed : trip / time
+kan "speed: [speed], or [speed tu dek m/s]"
+
+ven force : 80.0 kg * 9.81 m/s^2  ~ kg*m/s^2 has a name: N
+kan "weight: [force]"
+
+~ [u] names a unit the caller picks; the compiler works it out per call
+olo hyp[u](a dek u, b dek u) ru dek u : nu.kar(a * a + b * b)
+kan hyp(3.0 m, 4.0 m)
+kan hyp(0.3 km, 400.0 m)
+
+~ Mixing kinds of unit is caught before anything runs. Remove the ~ to see:
+~ kan trip + time
+`],
+ ["Ranges", "ranges.sp", `~ A number type can carry its range: tal 1 ta 6, dek 0.0 ta 1.0, tal 0 ta 100 sal 5.
+~ The compiler proves what it can; anything else is checked as the program runs.
+olo die(face tal 1 ta 6) ru ser : ["one", "two", "three", "four", "five", "six"][face - 1]
+
+kel Hero
+    hp tal 0 ta 100 : 100
+    olo hurt!(d tal 0 ta 1000)
+        sil left : hp - d
+        zo left < 0 ka left : 0
+        hp : left             ~ proved: left is 0 or more here
+
+olo safe(n tal) ru ser
+    zo n < 1 ul n > 6 ka tem "no such face"
+    tem die(n)                ~ proved: the line above ruled out the rest
+
+sil h : Hero()
+h.hurt!(30)
+kan h
+kan safe(3)
+kan safe(9)
+
+ven rolls [tal 1 ta 6] : [2, 6, 3]
+kan rolls
+~ Remove the two ~ below: the compiler sees input is always 7 and refuses to run.
+~ ven input : 7
+~ kan die(input)
+`],
+ ["Compile error", "oops.sp", `~ The compiler catches mistakes before anything runs.
+sil count : 0
+pas i ov 1 ta 3
+    count : count + i
+kan "Total: [count]"
+
+~ a misspelled name makes a new value that is never used:
+ven cuont : count + 1`]
+];
+
+const TOUR = [
+ ["ven and sil", "ven makes a value that never changes; sil makes one that can. Change a value with name : new value. A value that is never used is an error, which catches typos.", `ven limit : 10        ~ fixed
+sil tries : 0         ~ can change
+ven city ser : "Athens"
+tries : tries + 1
+kan "[city]: [tries]/[limit]"`],
+ ["Blocks", "A block is the indented lines under the line that opens it. Short blocks fit on one line with ka.", `ven n : 7
+zo n % 2 = 0
+    kan "even"
+zal
+    kan "odd"
+zo n > 5 ka kan "big" zal kan "small"`],
+ ["Text", "Any text can hold [expressions]; [[ and ]] are real brackets. Slices use ranges.", `ven who : "Ada Lovelace"
+kan "[who] has [who.lar] letters"
+kan who[0 tai 3].mayu()
+kan who.muta("Ada", "Augusta")
+kan "-".ripa(12)`],
+ ["Lists", "[tal] is a list of whole numbers. Every index is checked, and = compares contents.", `ven squares [tal] : []
+pas i ov 0 tai 5
+    squares.pon(i * i)
+kan squares
+kan "[squares.som()] [squares.mak()] [squares[1 ta 3]]"
+kan squares = [0, 1, 4, 9, 16]`],
+ ["Ranges and loops", "a ta b goes through b; a tai b stops before it; sal sets the step. tiru repeats a block.", `pas i ov 1 ta 10 sal 3
+    kana "[i] "
+kan
+pas i ov 10 ta 0 sal -2
+    kana "[i] "
+kan
+tiru 3
+    kana "hi "
+kan`],
+ ["Kels", "A kel bundles named fields with its own functions. Only functions named with ! may change the fields.", `kel Plant
+    name ser
+    days tal : 0
+    olo grow!(n tal)
+        days : days + n
+    olo ready() ru vis : days >= 30
+
+sil p : Plant(name: "Basil")
+p.grow!(31)
+kan "[p] ready: [p.ready()]"`],
+ ["Mor", "mor chooses by value or range. It must handle every case, and a repeated case is an error.", `ven hour : 14
+ven part : mor hour
+    5 tai 12 : "morning"
+    12 tai 18 : "afternoon"
+    18 ta 22 : "evening"
+    zal : "night"
+kan "good [part]"`],
+ ["Promises", "nis is checked when a function is called; tov is checked against ula, the result, when it gives back.", `olo root(x dek) ru dek
+    nis x >= 0
+    tov ula * ula <= x + 0.000001
+    tem nu.kar(x)
+
+kan root(2)
+kan root(-1)`]
+,
+ ["Units", "mira declares a unit, alone or made from others. Units travel with numbers through every calculation, and the compiler converts or rejects mixtures.", `mira m
+mira s
+mira km : 1000 m
+ven d : 1.5 km + 300.0 m
+ven t : 90.0 s
+kan "[d] in [t] is [d / t]"
+kan d / 1.0 m             ~ dividing by a unit gives a plain number`],
+ ["Ranges in types", "A type like tal 0 ta 100 holds only those values. A check runs only where the compiler can't prove the value fits.", `olo percent(x tal 0 ta 100) ru ser : "[x]%"
+ven done : 42
+kan percent(done)          ~ proved: done is always 42
+sil level : 95
+level : level + 10
+kan percent(level)         ~ checked as it runs: 105 is too much`]
+];
+
+const WORDS = [
+ ["ven", "make a fixed value", "ven max : 10"],
+ ["sil", "make a value that can change", "sil count : 0"],
+ [":", "give a value; change a sil value", "count : count + 1"],
+ ["olo … ru", "a function, and the type of its result", "olo twice(n tal) ru tal : n * 2"],
+ ["tem", "give back a result (or stop early)", "tem total"],
+ ["nis", "what a function needs when called", "nis b =/= 0"],
+ ["tov · ula", "what a function promises · its result", "tov ula >= 0"],
+ ["zo · ka · zal", "when · then (one line) · otherwise", "zo x > 3 ka kan \"big\" zal kan \"small\""],
+ ["lum", "keep going while", "lum n > 0"],
+ ["pas … ov", "for each item in a list, text or range", "pas w ov words"],
+ ["ta · tai · sal", "through · up to (not including) · step", "pas i ov 0 tai 10 sal 2"],
+ ["tiru", "repeat a block n times", "tiru 3"],
+ ["kes · vel", "stop the loop · skip to the next round", "zo i = 5 ka kes"],
+ ["mor", "choose by value or range; zal is the other case", "mor n\n    0 : \"none\"\n    zal : \"some\""],
+ ["kel · mi", "a bundle of named fields with functions · the bundle itself", "kel Punto"],
+ ["name!", "a kel function that changes its kel; callers write the ! too", "p.grow!(3)"],
+ ["kan · kana", "show a value, with or without a new line", "kan \"hi\""],
+ ["vok", "check something is true, or stop", "vok total >= 0, \"negative\""],
+ ["drun", "stop with a message", "drun \"no user [id]\""],
+ ["tu", "convert: numbers, text to numbers, anything to text", "\"42\" tu tal"],
+ ["ek · ul · na", "and · or · not", "na (a ek b)"],
+ ["ya · nai", "yes · no", "ven ok : ya"],
+ ["= · =/=", "is the same as · is not", "a =/= b"],
+ ["~", "a note to the reader, ignored by the compiler", "~ like this"],
+ ["tal · dek · vis · ser", "whole number · decimal number · yes/no · text", "ven x dek : 2.5"],
+ ["[tal]", "a list of tal (any type works inside the brackets)", "ven xs [tal] : []"],
+ ["kiri()", "the text given to the program as input", "ven line : kiri()"],
+ ["pila(n, v)", "a list of n independent copies of v", "pila(3, 0)"],
+ ["x.lar · x[i] · x[a tai b]", "size · one item · a slice, for lists and text", "words.lar"],
+ ["pon · ens · dro · lez · vas", "add · insert at · remove at · take the last · empty", "xs.pon(4)"],
+ ["kon · ken · jun", "contains · find (−1 if not) · join into text", "xs.jun(\", \")"],
+ ["ord · tur · som · mak · mun", "sorted · reversed · sum · largest · smallest", "xs.ord()"],
+ ["mayu · minu · lis", "upper case · lower case · trim spaces (text)", "s.mayu()"],
+ ["sek · muta · ripa · ini · fin", "split · replace · repeat · starts with · ends with (text)", "s.sek(\" \")"],
+ ["nu.kar · pot · ab · mak · mun", "square root · power · absolute · larger · smaller", "nu.kar(2)"],
+ ["nu.baj · sub · ron · pi", "round down · round up · round · π", "nu.ron(2.5)"],
+ ["mira", "declare a unit, or make one from others", "mira km : 1000 m"],
+ ["5.0 km · dek m/s", "a number with a unit · a type with a unit", "ven v dek m/s : 3.0 m/s"],
+ ["tal 1 ta 6", "a number type that only holds that range (sal adds a step)", "olo die(f tal 1 ta 6)"],
+ ["olo f[u](…)", "a function for any unit u, worked out at each call", "olo sq[u](x dek u) ru dek u^2"]
+];
+EX.push(["The compiler", "compiler.sp", null, 'kan "Hello from a compiler that compiled itself!"']);
+const KW = new Set(["ven","sil","olo","ru","tem","nis","tov","ula","zo","ka","zal","lum","pas","ov","ta","tai","sal","tiru","kes","vel","mor","kel","mi","kan","kana","vok","drun","tu","ek","ul","na","ya","nai","mira"]);
+const TY = new Set(["tal","dek","vis","ser"]);
+const CL = new Set(["nu","pila","kiri"]);
+const esc = s => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+function hl(src) {
+  let o = "", i = 0;
+  while (i < src.length) {
+    const c = src[i], rest = src.slice(i);
+    if (c === "~") { let j = src.indexOf("\n", i); if (j < 0) j = src.length; o += `<span class="c">${esc(src.slice(i, j))}</span>`; i = j; continue; }
+    if (c === '"') {
+      const interp = true;
+      let j = i + 1, s = '<span class="s">"';
+      while (j < src.length && src[j] !== '"' && src[j] !== "\n") {
+        if (src[j] === "\\") { s += esc(src.slice(j, j + 2)); j += 2; continue; }
+        if (interp && (src.startsWith("[[", j) || src.startsWith("]]", j))) { s += src[j] + src[j]; j += 2; continue; }
+        if (interp && src[j] === "[") {
+          let d = 1, k = j + 1;
+          while (k < src.length && d && src[k] !== "\n") { if (src[k] === "[") d++; else if (src[k] === "]") d--; if (d) k++; }
+          s += '</span><span class="i">[</span>' + hl(src.slice(j + 1, k)) + (src[k] === "]" ? '<span class="i">]</span>' : "") + '<span class="s">';
+          j = src[k] === "]" ? k + 1 : k; continue;
+        }
+        s += esc(src[j]); j++;
+      }
+      if (src[j] === '"') { s += '"'; j++; }
+      o += s + "</span>"; i = j; continue;
+    }
+    let m = /^\d+(\.\d+)?/.exec(rest);
+    if (m) { o += `<span class="n">${m[0]}</span>`; i += m[0].length; continue; }
+    m = /^[A-Za-z_]\w*!?/.exec(rest);
+    if (m) {
+      const w = m[0], call = /^\s*\(/.test(src.slice(i + w.length));
+      o += KW.has(w) ? `<span class="k">${w}</span>` : TY.has(w) ? `<span class="ty">${w}</span>` : CL.has(w) ? `<span class="b">${w}</span>` : call ? `<span class="f">${w}</span>` : /^[A-Z]/.test(w) ? `<span class="ty">${w}</span>` : w;
+      i += w.length; continue;
+    }
+    o += esc(c); i++;
+  }
+  return o;
+}
+
+const COMPILER_SEED = "compiler.seed.json", COMPILER_SRC = "compiler.sp.txt";
+const $ = id => document.getElementById(id);
+const src = $("src"), hlEl = $("hl"), gut = $("gut"), out = $("out"), stat = $("stat"), runBtn = $("run"), inp = $("inp");
+let compilerReady = false;
+let current = 0, errLine = null, view = "out", worker = null, running = false, timer = null, lastOut = "";
+const store = { get(k) { try { return localStorage.getItem(k); } catch (e) { return null; } }, set(k, v) { try { localStorage.setItem(k, v); } catch (e) {} } };
+
+function paint() {
+  const v = src.value;
+  hlEl.innerHTML = hl(v) + (v.endsWith("\n") || v === "" ? " " : "");
+  const n = v.split("\n").length;
+  let g = "";
+  for (let i = 1; i <= n; i++) g += (i === errLine ? `<span class="e">● ${i}</span>` : i) + "\n";
+  gut.innerHTML = g;
+  syncScroll();
+}
+function syncScroll() { hlEl.scrollTop = src.scrollTop; hlEl.scrollLeft = src.scrollLeft; gut.scrollTop = src.scrollTop; }
+
+function setView(v) {
+  view = v;
+  $("tOut").setAttribute("aria-selected", v === "out");
+  $("tC").setAttribute("aria-selected", v === "c");
+  out.classList.toggle("csrc", v === "c");
+  if (v === "c") showSeed(); else out.innerHTML = lastOut || '<span class="muted">Press Run to compile and run your program.</span>';
+}
+function showSeed() {
+  if (!compilerReady) { out.innerHTML = '<span class="muted">The compiler is still loading…</span>'; return; }
+  try {
+    const seed = Sprout.seedOf(src.value);
+    out.textContent = Sprout.disassemble(seed);
+    const n = seed.fns.reduce((s, f) => s + f.code.length, 0);
+    stat.textContent = `${seed.fns.length} function${seed.fns.length === 1 ? "" : "s"} · ${n} code words`;
+  } catch (e) {
+    if (e instanceof Sprout.CompileError) { errLine = e.line; paint(); out.innerHTML = `<span class="er ce"><b>Compile error on line ${e.line}, column ${e.col}</b>\n${esc(e.message)}</span>`; stat.textContent = ""; }
+    else out.textContent = "Internal error: " + e.message;
+  }
+}
+
+function load(i, fromSaved) {
+  if (EX[i][2] === null) {
+    stat.textContent = "Loading the compiler's source…";
+    fetch(COMPILER_SRC).then(r => r.text()).then(t => { EX[i][2] = t; load(i, fromSaved); }, () => { stat.textContent = "Couldn't load compiler.sp"; });
+    return;
+  }
+  current = i; errLine = null; lastOut = "";
+  const saved = fromSaved ? store.get("sprout6.code." + i) : null;
+  src.value = saved !== null ? saved : EX[i][2];
+  inp.value = EX[i][3] || "";
+  $("fname").textContent = EX[i][1];
+  store.set("sprout6.ex", String(i));
+  document.querySelectorAll("#ex .chip").forEach((b, j) => b.setAttribute("aria-pressed", j === i ? "true" : "false"));
+  src.scrollTop = 0;
+  paint(); stat.textContent = compilerReady ? "" : "Loading the compiler…";
+  setView(view);
+}
+
+function finish(r, text) {
+  running = false; clearTimeout(timer);
+  runBtn.textContent = "▶ Run"; runBtn.classList.remove("stop");
+  let html = esc(text);
+  if (r.ok) { if (!text) html = '<span class="muted">(The program finished without printing anything.)</span>'; }
+  else if (r.phase === "compile") {
+    errLine = r.line;
+    html = `<span class="er ce"><b>Compile error on line ${r.line}, column ${r.col}</b>\n${esc(r.error)}\n\nNothing ran: the program is checked before it starts.</span>`;
+  } else if (r.phase === "runtime") {
+    errLine = r.line || null;
+    html += `<span class="er"><b>Sprout stopped${r.line ? " on line " + r.line : ""} (${esc(Sprout.kindText(r.kind))})</b>\n${esc(r.error)}${esc(Sprout.traceText(r.trace))}</span>`;
+  } else html += `<span class="er"><b>Stopped</b>\n${esc(r.error)}</span>`;
+  lastOut = html;
+  stat.textContent = r.phase === "compile" ? "Compile error" : `${r.ok ? "Finished" : "Stopped"} in ${r.ms < 1 ? "<1" : Math.round(r.ms)} ms${r.steps ? " · " + r.steps.toLocaleString("en") + " steps" : ""}`;
+  paint();
+  if (view !== "out") setView("out"); else out.innerHTML = html;
+}
+
+function makeWorker() {
+  try { worker = new Worker("sprout.js"); } catch (e) { worker = null; }
+}
+function run() {
+  if (running) { stop("You stopped the program."); return; }
+  if (!compilerReady) return;
+  errLine = null; paint();
+  if (view !== "out") setView("out");
+  let text = "";
+  if (!worker) makeWorker();
+  if (!worker) { // no workers: run here
+    const t0 = performance.now();
+    const r = Sprout.run(src.value, s => { text += s; }, { maxSteps: 50000000, input: inp.value });
+    r.ms = performance.now() - t0;
+    finish(r, text); return;
+  }
+  running = true;
+  runBtn.textContent = "■ Stop"; runBtn.classList.add("stop");
+  out.innerHTML = '<span class="muted">Running…</span>'; stat.textContent = "Running";
+  let first = true;
+  worker.onmessage = m => {
+    const d = m.data;
+    if (d.type === "out") {
+      text += d.text;
+      if (first) { out.textContent = ""; first = false; }
+      out.textContent = text.length > 200000 ? "…" + text.slice(-200000) : text;
+      out.scrollTop = out.scrollHeight;
+    } else finish(d, text);
+  };
+  worker.onerror = () => { worker = null; stop("The runner failed to start; try again."); };
+  worker.postMessage({ src: src.value, input: inp.value, compiler: COMPILER_SEED });
+  timer = setTimeout(() => stop("Stopped after 20 seconds — is there a loop that never ends?"), 20000);
+  function stopWith(msg) { finish({ ok: false, phase: "stopped", error: msg, ms: 0 }, text); }
+  stop = msg => { if (worker) worker.terminate(); worker = null; stopWith(msg); makeWorker(); };
+}
+let stop = () => {};
+
+function insert(text) {
+  src.focus();
+  if (!document.execCommand || !document.execCommand("insertText", false, text)) {
+    src.setRangeText(text, src.selectionStart, src.selectionEnd, "end");
+    paint();
+  }
+}
+
+src.addEventListener("input", () => { errLine = null; paint(); store.set("sprout6.code." + current, src.value); });
+src.addEventListener("scroll", syncScroll);
+src.addEventListener("keydown", e => {
+  if (e.key === "Enter" && (e.ctrlKey || e.metaKey)) { e.preventDefault(); run(); return; }
+  const lineStartAt = () => src.value.lastIndexOf("\n", src.selectionStart - 1) + 1;
+  if (e.key === "Tab" && e.shiftKey) {
+    e.preventDefault();
+    const ls = lineStartAt();
+    const n = (src.value.slice(ls).match(/^ {1,4}/) || [""])[0].length;
+    if (n) { const pos = src.selectionStart; src.setSelectionRange(ls, ls + n); insert(""); src.setSelectionRange(Math.max(ls, pos - n), Math.max(ls, pos - n)); }
+    return;
+  }
+  if (e.key === "Tab") { e.preventDefault(); insert("    "); return; }
+  if (e.key === "Enter" && !e.shiftKey && !e.altKey) {
+    const line = src.value.slice(lineStartAt(), src.selectionStart);
+    let ind = (line.match(/^ */) || [""])[0];
+    const t = line.trim().replace(/\s*~.*$/, "");
+    const opens = (/^(zo|zal|lum|pas|tiru|kel)\b/.test(t) && !/\bka\b/.test(t)) || /^olo\b[^:]*$/.test(t) || /\bmor\b[^"]*$/.test(t);
+    if (opens) ind += "    ";
+    e.preventDefault(); insert("\n" + ind);
+  }
+});
+
+$("ex").innerHTML = EX.map((x, i) => `<button class="chip" data-i="${i}" aria-pressed="false">${x[0]}</button>`).join("");
+$("ex").addEventListener("click", e => { const b = e.target.closest(".chip"); if (b) load(+b.dataset.i, true); });
+runBtn.addEventListener("click", run);
+$("tOut").addEventListener("click", () => setView("out"));
+$("tC").addEventListener("click", () => setView("c"));
+$("reset").addEventListener("click", () => { if (current < 0) { load(0, false); return; } store.set("sprout6.code." + current, EX[current][2]); load(current, false); });
+async function copyText(btn, text, label) {
+  try { await navigator.clipboard.writeText(text); btn.textContent = "Copied"; }
+  catch (e) { btn.textContent = "Copy failed — select and press Ctrl/⌘+C"; }
+  setTimeout(() => btn.textContent = label, 1800);
+}
+$("copy").addEventListener("click", () => copyText($("copy"), src.value, "Copy code"));
+$("copyC").addEventListener("click", () => {
+  let c;
+  try { c = JSON.stringify(Sprout.seedOf(src.value)); } catch (e) { setView("c"); return; }
+  copyText($("copyC"), c, "Copy seed");
+});
+
+$("cards").innerHTML = TOUR.map((t, i) => `<article class="card"><h3>${t[0]}</h3><p>${esc(t[1])}</p><pre><code>${hl(t[2])}</code></pre><button data-t="${i}">Open in playground →</button></article>`).join("");
+$("cards").addEventListener("click", e => {
+  const b = e.target.closest("button[data-t]");
+  if (!b) return;
+  const t = TOUR[+b.dataset.t];
+  current = -1; lastOut = "";
+  document.querySelectorAll("#ex .chip").forEach(c => c.setAttribute("aria-pressed", "false"));
+  src.value = t[2]; $("fname").textContent = t[0].toLowerCase().replace(/\W+/g, "-") + ".sp";
+  errLine = null; paint();
+  document.getElementById("play").scrollIntoView({ behavior: "smooth" });
+  setView("out"); run();
+});
+
+$("bi").innerHTML = WORDS.map(b => `<tr><td><code>${esc(b[0])}</code></td><td>${esc(b[1])}</td><td><code>${esc(b[2])}</code></td></tr>`).join("");
+
+makeWorker();
+fetch(COMPILER_SEED).then(r => r.json()).then(seed => {
+  Sprout.useCompiler(seed);
+  compilerReady = true;
+  runBtn.disabled = false;
+  if (stat.textContent.startsWith("Loading the compiler")) stat.textContent = "";
+  if (view === "c") showSeed();
+}, () => { stat.textContent = "Couldn't load compiler.seed"; });
+const start = parseInt(store.get("sprout6.ex") || "0", 10);
+load(start >= 0 && start < EX.length ? start : 0, true);
+}
+</script>
+</body>
+</html>

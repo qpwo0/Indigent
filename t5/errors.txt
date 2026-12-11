@@ -1,0 +1,129 @@
+int x = 5;
+====
+ven x : 5
+x : 6
+====
+sil x : 1
+x : x + 1.5
+====
+zo 1 > 2 kan "x"
+====
+olo f(a tal) ru tal
+    zo a > 0 ka tem 1
+====
+ven g : mor 3
+    1 : "a"
+    2 : "b"
+====
+ven g : mor 3
+    1 : "a"
+    1 : "b"
+    zal : "c"
+====
+kel P
+    x tal
+    y tal
+ven p : P(x: 1)
+====
+kel P
+    x tal
+    olo bump()
+        x : x + 1
+====
+kel P
+    x tal
+    olo bump!()
+        x : x + 1
+ven p : P(x: 1)
+p.bump!()
+====
+kel P
+    x tal
+    olo bump!()
+        x : x + 1
+sil p : P(x: 1)
+p.bump()
+====
+olo f()
+    kan 1
+  kan 2
+====
+kan 1
+    kan 2
+====
+ven xs : []
+====
+ven xs : [1]
+kan xs.length
+====
+Console.WriteLine("x")
+====
+olo f(x tal) ru tal
+    tov ula > 0
+    tem x
+kan f(1)
+kan f(0)
+====
+lum x
+====
+kan 1 ? 2 : 3
+====
+sil n : 0
+nn : nn + 1
+====
+string s = "a"
+====
+x: tal = 3
+====
+ven s : "abc" + 
+====
+kan "unclosed
+====
+kel A
+    inner A
+====
+olo f(a tal, a tal) ru tal : a
+====
+kan nu.sqrt(2)
+====
+ven xs : [1, 2]
+xs.push(3)
+====
+ven s : "hi"
+s[0] : "H"
+====
+kan 1 = "1"
+====
+kan na 5
+====
+ven q : [1, "a"]
+====
+kan 3000000000
+====
+pas i ov 0 tai 2.5
+    kan i
+====
+kes
+====
+olo f() ru tal
+    tem
+====
+kan mor 1.5
+    1 tai 2 : "x"
+====
+ven x : kiri(1)
+====
+olo kan() : 1
+====
+ven v : ya
+kan v + 1
+====
+kel Pt
+    x tal
+kan Pt(x: 1, z: 2)
+====
+kel Pt
+    x tal
+kan Pt(x: 1, x: 2)
+====
+kan "a" tu vis

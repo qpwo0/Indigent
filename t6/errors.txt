@@ -1,0 +1,153 @@
+mira m
+mira s
+mira km : 1000 m
+kan 3.0 m + 2.0 s
+====
+mira m
+mira s
+mira km : 1000 m
+ven x dek m : 5.0
+====
+mira m
+mira s
+mira km : 1000 m
+ven x dek : 5.0 m
+====
+mira m
+mira s
+mira km : 1000 m
+ven x dek m/s : 10.0 m
+====
+mira m
+mira s
+mira km : 1000 m
+kan nu.kar(2.0 m)
+====
+mira m
+mira s
+mira km : 1000 m
+kan nu.pot(2.0 m, 1.5)
+====
+mira m
+mira s
+mira km : 1000 m
+ven a tal 1 ta 10 : 0
+====
+mira m
+mira s
+mira km : 1000 m
+ven a tal 1 ta 10 : 11 + 5
+====
+mira m
+mira s
+mira km : 1000 m
+olo f(n tal 0 ta 9) ru tal : n
+kan f(12)
+====
+mira m
+mira s
+mira km : 1000 m
+olo f(n tal 0 ta 9) ru tal : n
+sil k : 12
+k : k - 3
+kan f(k)
+====
+mira m
+mira s
+mira km : 1000 m
+olo g() ru tal 0 ta 5
+    sil k : 9
+    tem k
+kan g()
+====
+mira m
+mira s
+mira km : 1000 m
+sil xs [tal 1 ta 6] : [1]
+sil v : 7
+xs.pon(v)
+====
+mira m
+mira s
+mira km : 1000 m
+sil e tal 0 ta 10 sal 2 : 4
+e : e + 1
+====
+mira m
+mira s
+mira km : 1000 m
+ven xs [tal] : [1, 2]
+ven ys [tal 0 ta 5] : xs
+====
+mira m
+mira s
+mira km : 1000 m
+kan 5 km + 3 m
+====
+mira m
+mira s
+mira km : 1000 m
+ven a tal m : 3 km
+kan a
+====
+mira m
+mira s
+mira km : 1000 m
+ven a tal km : 3 m
+====
+mira m
+mira s
+mira km : 1000 m
+kan "12" tu tal 0 ta 9
+====
+mira m
+mira s
+mira km : 1000 m
+olo h[u](a dek u, b dek u) ru dek u : a + b
+kan h(1.0 m, 2.0 s)
+====
+mira m
+mira s
+mira km : 1000 m
+olo h[u](a dek) ru dek : a
+====
+mira m
+mira s
+mira km : 1000 m
+ven q : 5.0 q
+====
+mira m
+mira s
+mira km : 1000 m
+ven m : 3
+====
+mira m
+mira s
+mira km : 1000 m
+olo f(x tal) ru tal
+    nis x > 0
+    ven y tal 1 ta 2147483647 : x
+    tem y
+kan f(-4)
+====
+mira m
+mira s
+mira km : 1000 m
+kan 4 tal
+====
+mira m
+mira s
+mira km : 1000 m
+ven z tal 5 ta 1 : 3
+====
+mira m
+mira s
+mira km : 1000 m
+kan mor 3.0 m
+    2.0 s : "a"
+    zal : "b"
+====
+mira m
+mira s
+mira km : 1000 m
+ven q : 5.0 q
