@@ -1,5 +1,5 @@
-// Bootstrapping helpers: run a compiler seed on the Sprout VM to compile Sprout source.
-const S = require("./bootstrap/sprout-bootstrap.js");
+// Bootstrapping helpers: run a compiler seed on the Indigent VM to compile Indigent source.
+const S = require("./bootstrap/indigent-bootstrap.js");
 const fs = require("fs");
 
 // Runs a compiler seed with `src` as its input. Returns { seed } or { error: {line, col, msg} } or { crash }.
@@ -21,13 +21,13 @@ module.exports = { compileWith };
 if (require.main === module) {
   const [cmd, a, b] = process.argv.slice(2);
   if (cmd === "stage1") {
-    // the bootstrap (JS) compiler builds the Sprout compiler
-    fs.writeFileSync(a, JSON.stringify(S.seedOf(fs.readFileSync("../compiler.sp", "utf8"))));
+    // the bootstrap (JS) compiler builds the Indigent compiler
+    fs.writeFileSync(a, JSON.stringify(S.seedOf(fs.readFileSync("../compiler.ind", "utf8"))));
     console.log("stage 1 written to " + a);
   } else if (cmd === "self") {
-    // compiler seed `a` compiles compiler.sp into seed `b`
+    // compiler seed `a` compiles compiler.ind into seed `b`
     const t0 = Date.now();
-    const r = compileWith(JSON.parse(fs.readFileSync(a, "utf8")), fs.readFileSync("../compiler.sp", "utf8"));
+    const r = compileWith(JSON.parse(fs.readFileSync(a, "utf8")), fs.readFileSync("../compiler.ind", "utf8"));
     if (!r.seed) { console.log(JSON.stringify(r)); process.exit(1); }
     fs.writeFileSync(b, r.text);
     console.log(`${b}: ${r.text.length} bytes, ${r.steps.toLocaleString("en")} VM steps, ${Date.now() - t0} ms`);

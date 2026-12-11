@@ -1,7 +1,7 @@
-### narrow.sp (exit 0)
+### narrow.ind (exit 0)
 4976
 
-### ranges.sp (exit 0)
+### ranges.ind (exit 0)
 6
 1
 Hero(name: "Ana", hp: 70, luck: 0.5)
@@ -18,7 +18,7 @@ invalid
 7
 10
 
-### units.sp (exit 0)
+### units.ind (exit 0)
 marathon: 42.195 km in 2.5 h
 speed: 16.878 km/h
 in m/s: 4.6883333333333335 m/s
@@ -41,88 +41,88 @@ long
 exactly 2 km
 
 ### error case 1 (exit 1)
-prog.sp:4:11: error: '+' can't combine a number in m with a number in s
+prog.ind:4:11: error: '+' can't combine a number in m with a number in s
 
 ### error case 2 (exit 1)
-prog.sp:4:15: error: 'x' needs a unit (m), but this number has none — write it like 5.0 m
+prog.ind:4:15: error: 'x' needs a unit (m), but this number has none — write it like 5.0 m
 
 ### error case 3 (exit 1)
-prog.sp:4:13: error: expected a plain number but found a number in m — divide by 1 m to drop the unit
+prog.ind:4:13: error: expected a plain number but found a number in m — divide by 1 m to drop the unit
 
 ### error case 4 (exit 1)
-prog.sp:4:17: error: the units don't match: expected a number in m/s but found a number in m
+prog.ind:4:17: error: the units don't match: expected a number in m/s but found a number in m
 
 ### error case 5 (exit 1)
-prog.sp:4:11: error: the square root of a number in m has no unit — its powers must be even
+prog.ind:4:11: error: the square root of a number in m has no unit — its powers must be even
 
 ### error case 6 (exit 1)
-prog.sp:4:19: error: a number with a unit can only be raised to a whole number written out, like nu.pot(x, 2)
+prog.ind:4:19: error: a number with a unit can only be raised to a whole number written out, like nu.pot(x, 2)
 
 ### error case 7 (exit 1)
-prog.sp:4:21: error: 'a' must be tal 1 ta 10, but it is always 0
+prog.ind:4:21: error: 'a' must be tal 1 ta 10, but it is always 0
 
 ### error case 8 (exit 1)
-prog.sp:4:24: error: 'a' must be tal 1 ta 10, but it is always 16
+prog.ind:4:24: error: 'a' must be tal 1 ta 10, but it is always 16
 
 ### error case 9 (exit 1)
-prog.sp:5:7: error: 'n' in f(...) must be tal 0 ta 9, but it is always 12
+prog.ind:5:7: error: 'n' in f(...) must be tal 0 ta 9, but it is always 12
 
 ### error case 10 (exit 0)
 9
 
 ### error case 11 (exit 1)
-Sprout stopped on line 6 (outside its range):
+Indigent stopped on line 6 (outside its range):
 the result of g must be tal 0 ta 5, but it is 9
   inside g, called on line 7
 
 ### error case 12 (exit 1)
-Sprout stopped on line 6 (outside its range):
+Indigent stopped on line 6 (outside its range):
 the value given to .pon must be tal 1 ta 6, but it is 7
 
 ### error case 13 (exit 1)
-Sprout stopped on line 5 (outside its range):
+Indigent stopped on line 5 (outside its range):
 'e' must be tal 0 ta 10 sal 2, but it is 5
 
 ### error case 14 (exit 1)
-prog.sp:5:23: error: expected [tal 0 ta 5] but found [tal] — a list's type must match exactly, units and ranges included, because the list is shared
+prog.ind:5:23: error: expected [tal 0 ta 5] but found [tal] — a list's type must match exactly, units and ranges included, because the list is shared
 
 ### error case 15 (exit 1)
-prog.sp:4:10: error: '+' on tal would turn a number in m into a number in km, which isn't exact — use dek
+prog.ind:4:10: error: '+' on tal would turn a number in m into a number in km, which isn't exact — use dek
 
 ### error case 16 (exit 0)
 3000 m
 
 ### error case 17 (exit 1)
-prog.sp:4:16: error: can't turn a number in m into a number in km exactly with tal — use dek
+prog.ind:4:16: error: can't turn a number in m into a number in km exactly with tal — use dek
 
 ### error case 18 (exit 1)
-Sprout stopped on line 4 (outside its range):
+Indigent stopped on line 4 (outside its range):
 the number read from the text must be tal 0 ta 9, but it is 12
 
 ### error case 19 (exit 1)
-prog.sp:5:14: error: the units don't match: expected a number in m but found a number in s
+prog.ind:5:14: error: the units don't match: expected a number in m but found a number in s
 
 ### error case 20 (exit 1)
-prog.sp:4:5: error: the unit name u must appear in a parameter's type, so each call can tell which unit it is
+prog.ind:4:5: error: the unit name u must appear in a parameter's type, so each call can tell which unit it is
 
 ### error case 21 (exit 1)
-prog.sp:4:13: error: 'q' isn't a unit — declare it at the top: mira q
+prog.ind:4:13: error: 'q' isn't a unit — declare it at the top: mira q
 
 ### error case 22 (exit 1)
-prog.sp:4:5: error: 'm' is a unit — pick another name
+prog.ind:4:5: error: 'm' is a unit — pick another name
 
 ### error case 23 (exit 1)
-Sprout stopped on line 8 (broken nis):
+Indigent stopped on line 8 (broken nis):
 f needs x > 0
 
 ### error case 24 (exit 1)
-prog.sp:4:7: error: expected the end of the line but found 'tal'
+prog.ind:4:7: error: expected the end of the line but found 'tal'
 
 ### error case 25 (exit 1)
-prog.sp:4:11: error: this range is empty — its start is past its end
+prog.ind:4:11: error: this range is empty — its start is past its end
 
 ### error case 26 (exit 1)
-prog.sp:5:5: error: the units don't match: expected a number in m but found a number in s
+prog.ind:5:5: error: the units don't match: expected a number in m but found a number in s
 
 ### error case 27 (exit 1)
-prog.sp:4:13: error: 'q' isn't a unit — declare it at the top: mira q
+prog.ind:4:13: error: 'q' isn't a unit — declare it at the top: mira q

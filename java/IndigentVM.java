@@ -1,19 +1,19 @@
-// Sprout VM, in Java — runs seeds, Sprout's compiled programs.
+// Indigent VM, in Java — runs seeds, Indigent's compiled programs.
 //
-// This is the only part of Sprout written in another language. It contains the Sprout VM (a stack
+// This is the only part of Indigent written in another language. It contains the Indigent VM (a stack
 // machine with 60 instructions, its own call stack, and checks for list bounds, tal overflow,
 // division by zero, nis/tov promises and call depth), a disassembler, and a small host that runs
-// compiler.seed — the Sprout compiler, written in Sprout and compiled by itself — to turn Sprout
+// compiler.seed — the Indigent compiler, written in Indigent and compiled by itself — to turn Indigent
 // source into seeds. No libraries beyond the standard JDK.
 //
-//   javac SproutVM.java
-//   java SproutVM run   program.sp [input text]     compile with compiler.seed, then run
-//   java SproutVM run   program.seed [input text]
-//   java SproutVM build program.sp [-o out.seed]
-//   java SproutVM dis   program.sp|program.seed
-//   java SproutVM build compiler.sp -o compiler.seed  (the compiler rebuilds itself)
+//   javac IndigentVM.java
+//   java IndigentVM run   program.ind [input text]     compile with compiler.seed, then run
+//   java IndigentVM run   program.seed [input text]
+//   java IndigentVM build program.ind [-o out.seed]
+//   java IndigentVM dis   program.ind|program.seed
+//   java IndigentVM build compiler.ind -o compiler.seed  (the compiler rebuilds itself)
 //
-// compiler.seed is looked for in $SPROUT_HOME, next to SproutVM.class, then in the current folder.
+// compiler.seed is looked for in $INDIGENT_HOME, next to IndigentVM.class, then in the current folder.
 
 import java.io.*;
 import java.nio.charset.StandardCharsets;
@@ -21,15 +21,15 @@ import java.nio.file.*;
 import java.util.*;
 import java.util.function.Consumer;
 
-public final class SproutVM {
+public final class IndigentVM {
 
   // ===================================================================== errors
-  static final class SproutError extends RuntimeException {
+  static final class IndigentError extends RuntimeException {
     final String kind;
     Integer line;
     boolean blameCaller;
     List<Object[]> trace = new ArrayList<>();
-    SproutError(String kind, String msg) { super(msg, null, false, false); this.kind = kind; }
+    IndigentError(String kind, String msg) { super(msg, null, false, false); this.kind = kind; }
   }
   static final class CompileError extends RuntimeException {
     final int line, col;
@@ -132,8 +132,8 @@ public final class SproutVM {
   @SuppressWarnings("unchecked")
   static Seed loadSeed(String text) {
     Object o;
-    try { o = Json.parse(text); } catch (RuntimeException e) { throw new IllegalArgumentException("this isn't a readable Sprout seed"); }
-    if (!(o instanceof Map) || !"sprout-seed".equals(((Map<String, Object>) o).get("magic"))) throw new IllegalArgumentException("this isn't a Sprout seed");
+    try { o = Json.parse(text); } catch (RuntimeException e) { throw new IllegalArgumentException("this isn't a readable Indigent seed"); }
+    if (!(o instanceof Map) || !"indigent-seed".equals(((Map<String, Object>) o).get("magic"))) throw new IllegalArgumentException("this isn't a Indigent seed");
     Map<String, Object> m = (Map<String, Object>) o;
     int version = ((Double) m.get("version")).intValue();
     if (version != SEED_VERSION) throw new IllegalArgumentException("this seed is version " + version + "; this VM runs version " + SEED_VERSION);
@@ -306,8 +306,8 @@ public final class SproutVM {
   }
 
   // ===================================================================== runtime helpers
-  static SproutError rt(String kind, String msg) { return new SproutError(kind, msg); }
-  static SproutError overflow() { return rt("OverflowError", "the result doesn't fit in a tal (from -2147483648 to 2147483647)"); }
+  static IndigentError rt(String kind, String msg) { return new IndigentError(kind, msg); }
+  static IndigentError overflow() { return rt("OverflowError", "the result doesn't fit in a tal (from -2147483648 to 2147483647)"); }
   static double chkI(double r) { if (r > 2147483647.0 || r < -2147483648.0) throw overflow(); return r; }
   static boolean ws(char c) { return c == ' ' || c == '\t' || c == '\n' || c == 0x0B || c == '\f' || c == '\r'; }
   static String trimWs(String s) {
@@ -382,7 +382,7 @@ public final class SproutVM {
     return ((String) a).compareTo((String) b) < 0;
   }
 
-  // ===================================================================== the Sprout VM
+  // ===================================================================== the Indigent VM
   static final class Frame {
     final Fn fn; final Object[] locals; int pc; final int callLine;
     Frame(Fn fn, Object[] locals, int callLine) { this.fn = fn; this.locals = locals; this.callLine = callLine; }
@@ -393,7 +393,7 @@ public final class SproutVM {
   final String input;
   long steps;
 
-  SproutVM(Seed seed, Consumer<String> out, String input) { this.seed = seed; this.out = out; this.input = input == null ? "" : input; }
+  IndigentVM(Seed seed, Consumer<String> out, String input) { this.seed = seed; this.out = out; this.input = input == null ? "" : input; }
 
   @SuppressWarnings("unchecked")
   Object builtin(int id, Object[] a, int t) {
@@ -468,7 +468,7 @@ public final class SproutVM {
         for (int i = xs.size() - 1; i >= 0; i--) r.add(copyV(types, t, xs.get(i)));
         return r;
       }
-      case 31: { List<Object> r = new ArrayList<>((List<Object>) a[0]); r.sort(SproutVM::cmp); return r; }
+      case 31: { List<Object> r = new ArrayList<>((List<Object>) a[0]); r.sort(IndigentVM::cmp); return r; }
       case 32: { double s = 0; for (Object x : (List<Object>) a[0]) s = chkI(s + (Double) x); return s; }
       case 33: { double s = 0; for (Object x : (List<Object>) a[0]) s += (Double) x; return s; }
       case 34: case 35: {
@@ -652,7 +652,7 @@ public final class SproutVM {
           case PARSEI: st[sp - 1] = textToInt((String) st[sp - 1]); pc += 1; break;
           case PARSER: st[sp - 1] = textToReal((String) st[sp - 1]); pc += 1; break;
           case FAIL: {
-            SproutError e = rt((String) consts[code[pc + 1]], (String) st[--sp]);
+            IndigentError e = rt((String) consts[code[pc + 1]], (String) st[--sp]);
             e.blameCaller = code[pc + 2] != 0;
             throw e;
           }
@@ -666,7 +666,7 @@ public final class SproutVM {
           default: throw new IllegalStateException("bad opcode " + code[pc] + " at " + pc + " in " + fn.name);
         }
       }
-    } catch (SproutError e) {
+    } catch (IndigentError e) {
       if (e.line == null) e.line = e.blameCaller ? frame.callLine : fn.lines[at];
       int first = e.blameCaller ? frames.size() - 2 : frames.size() - 1;
       for (int i = first; i >= 1; i--) e.trace.add(new Object[] { frames.get(i).fn.name, frames.get(i).callLine });
@@ -733,8 +733,8 @@ public final class SproutVM {
       { "ArgumentError", "bad value" }, { "OutOfMemoryError", "out of memory" }, { "RangeError", "outside its range" }, { "StepLimit", "too many steps" } };
     for (String[] p : k) KIND_TEXT.put(p[0], p[1]);
   }
-  static String errorText(SproutError e) {
-    StringBuilder b = new StringBuilder("Sprout stopped on line ").append(e.line).append(" (")
+  static String errorText(IndigentError e) {
+    StringBuilder b = new StringBuilder("Indigent stopped on line ").append(e.line).append(" (")
       .append(KIND_TEXT.getOrDefault(e.kind, e.kind)).append("):\n").append(e.getMessage());
     int shown = Math.min(6, e.trace.size());
     for (int i = 0; i < shown; i++) b.append("\n  inside ").append(e.trace.get(i)[0]).append(", called on line ").append(e.trace.get(i)[1]);
@@ -745,9 +745,9 @@ public final class SproutVM {
   // Runs compiler.seed on the source; returns the seed it writes, as JSON text.
   static String compileText(Seed compiler, String src) {
     StringBuilder out = new StringBuilder();
-    SproutVM vm = new SproutVM(compiler, out::append, src);
+    IndigentVM vm = new IndigentVM(compiler, out::append, src);
     try { vm.run(0); }
-    catch (SproutError e) {
+    catch (IndigentError e) {
       String m = e.getMessage();
       if ("FailError".equals(e.kind) && m.startsWith("@")) {
         int a = m.indexOf(':'), b = m.indexOf(':', a + 1);
@@ -760,10 +760,10 @@ public final class SproutVM {
 
   static Path findCompiler() {
     List<Path> places = new ArrayList<>();
-    String home = System.getenv("SPROUT_HOME");
+    String home = System.getenv("INDIGENT_HOME");
     if (home != null) places.add(Paths.get(home, "compiler.seed"));
     try {
-      java.security.CodeSource cs = SproutVM.class.getProtectionDomain().getCodeSource();
+      java.security.CodeSource cs = IndigentVM.class.getProtectionDomain().getCodeSource();
       if (cs != null && cs.getLocation() != null) {
         Path p = Paths.get(cs.getLocation().toURI());
         places.add((Files.isDirectory(p) ? p : p.getParent()).resolve("compiler.seed"));
@@ -777,7 +777,7 @@ public final class SproutVM {
   public static void main(String[] argv) throws IOException {
     PrintStream stdout = new PrintStream(new FileOutputStream(FileDescriptor.out), false, StandardCharsets.UTF_8);
     PrintStream stderr = new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8);
-    String usage = "Usage: java SproutVM run|build|dis file.sp|file.seed [-o out.seed]";
+    String usage = "Usage: java IndigentVM run|build|dis file.ind|file.seed [-o out.seed]";
     if (argv.length < 2) { stderr.println(usage); System.exit(2); }
     String cmd = argv[0], file = argv[1];
     String raw = new String(Files.readAllBytes(Paths.get(file)), StandardCharsets.UTF_8);
@@ -786,7 +786,7 @@ public final class SproutVM {
     if (isSeed) seedText = raw;
     else {
       Path cp = findCompiler();
-      if (cp == null) { stderr.println("can't find compiler.seed — put it next to SproutVM or set SPROUT_HOME"); System.exit(2); }
+      if (cp == null) { stderr.println("can't find compiler.seed — put it next to IndigentVM or set INDIGENT_HOME"); System.exit(2); }
       Seed compiler = loadSeed(new String(Files.readAllBytes(cp), StandardCharsets.UTF_8));
       try { seedText = compileText(compiler, raw); }
       catch (CompileError e) { stderr.println(file + ":" + e.line + ":" + e.col + ": error: " + e.getMessage()); System.exit(1); return; }
@@ -796,9 +796,9 @@ public final class SproutVM {
         Seed seed;
         try { seed = loadSeed(seedText); } catch (IllegalArgumentException e) { stderr.println(file + ": " + e.getMessage()); System.exit(1); return; }
         String input = String.join(" ", Arrays.copyOfRange(argv, 2, argv.length));
-        SproutVM vm = new SproutVM(seed, stdout::print, input);
+        IndigentVM vm = new IndigentVM(seed, stdout::print, input);
         try { vm.run(0); stdout.flush(); }
-        catch (SproutError e) { stdout.flush(); stderr.println(errorText(e)); System.exit(1); }
+        catch (IndigentError e) { stdout.flush(); stderr.println(errorText(e)); System.exit(1); }
         break;
       }
       case "build": {

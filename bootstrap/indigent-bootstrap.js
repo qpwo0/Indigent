@@ -1,4 +1,4 @@
-// Sprout — a small, statically typed, memory-safe language with its own bytecode and VM.
+// Indigent — a small, statically typed, memory-safe language with its own bytecode and VM.
 //
 // Layout by indentation; a line is a statement; comments start with --.
 //   x = 5            a fixed value          ~x = 0     a value that can change
@@ -7,16 +7,16 @@
 //   for i in 0..<10 by 2,  repeat n,  match x  ->  cases with ranges and a required else
 //   say / write / check / fail,   and / or / not,   value as type
 //
-// Pipeline: lexer (with INDENT/DEDENT) -> parser -> type checker -> seed compiler -> Sprout VM.
-// A seed is Sprout's bytecode: a type table, a constant pool and flat code per function. The VM
+// Pipeline: lexer (with INDENT/DEDENT) -> parser -> type checker -> seed compiler -> Indigent VM.
+// A seed is Indigent's bytecode: a type table, a constant pool and flat code per function. The VM
 // is a stack machine with its own call stack; it checks list bounds, int overflow, division by
 // zero, needs/gives contracts and call depth, and reports errors with the chain of calls.
 //
 // Node CLI:
-//   node sprout.js run   program.sp|program.seed   compile (if needed) and run on the VM
-//   node sprout.js build program.sp [-o out.seed]  save the compiled seed
-//   node sprout.js dis   program.sp|program.seed   show the bytecode
-//   node sprout.js check program.sp                type-check only
+//   node indigent.js run   program.ind|program.seed   compile (if needed) and run on the VM
+//   node indigent.js build program.ind [-o out.seed]  save the compiled seed
+//   node indigent.js dis   program.ind|program.seed   show the bytecode
+//   node indigent.js check program.ind                type-check only
 (function (root) {
   "use strict";
 
@@ -29,7 +29,7 @@
   }
 
   // ===================================================================== lexer
-  // Sprout's words. Every keyword is invented for Sprout:
+  // Indigent's words. Every keyword is invented for Indigent:
   //   ven fixed value · sil changeable value · olo function · ru result type · tem give back
   //   nis needs · tov promises · ula the result · zo when · ka then · zal otherwise
   //   lum while · pas ... ov for each · ta through · tai up to · sal step · tiru repeat
@@ -45,7 +45,7 @@
     ["==", "compare with a single ="], ["!=", "write =/= for 'is not'"], ["->", "the result type follows ru: olo f(x tal) ru tal"],
     ["..", "ranges are written 1 ta 10 (through) or 0 tai 10 (up to)"], ["//", "notes start with ~"], ["#", "notes start with ~"],
     ["&&", "write ek"], ["||", "write ul"], ["+=", "write x : x + 1"], ["-=", "write x : x - 1"], ["*=", "write x : x * 2"],
-    ["{", "Sprout uses indentation, not braces"], ["}", "Sprout uses indentation, not braces"],
+    ["{", "Indigent uses indentation, not braces"], ["}", "Indigent uses indentation, not braces"],
     [";", "a line ends a statement — remove the ;"], ["!", "write na for 'not'"], ["?", "write zo c ka a zal b"],
     ["$", "text fills in [values] by itself"], ["'", "text goes in double quotes"], ["&", "write ek"], ["|", "write ul"]
   ];
@@ -156,7 +156,7 @@
       }
       const op = OPS.find(o => src.startsWith(o, i));
       const foreign = FOREIGN.find(f => src.startsWith(f[0], i));
-      if (foreign && !(op && op.length >= foreign[0].length)) throw new CompileError(`'${foreign[0]}' isn't Sprout — ${foreign[1]}`, L, C);
+      if (foreign && !(op && op.length >= foreign[0].length)) throw new CompileError(`'${foreign[0]}' isn't Indigent — ${foreign[1]}`, L, C);
       if (op) {
         adv(op.length);
         if (op === "(" || op === "[") depth++;
@@ -746,7 +746,7 @@
       }
       for (const it of this.items) if (it.k === "Func") {
         if (this.funcs.has(it.name)) this.err(`there's already a function called '${it.name}'`, it);
-        if (BUILTIN_NAMES.has(it.name)) this.err(`'${it.name}' is built into Sprout — pick another name`, it);
+        if (BUILTIN_NAMES.has(it.name)) this.err(`'${it.name}' is built into Indigent — pick another name`, it);
         const f = sig(it, null);
         this.funcs.set(it.name, f);
         this.funcList.push(f);
@@ -788,7 +788,7 @@
     declare(name, t, node, mut, track) {
       if (this.lookup(name)) this.err(`'${name}' already exists here — pick another name`, node);
       if (this.self && this.self.fields.some(f => f.name === name)) this.err(`'${name}' is a field of ${this.self.name} — pick another name`, node);
-      if (BUILTIN_NAMES.has(name)) this.err(`'${name}' is built into Sprout — pick another name`, node);
+      if (BUILTIN_NAMES.has(name)) this.err(`'${name}' is built into Indigent — pick another name`, node);
       this.scopes[this.scopes.length - 1].set(name, { t, mut: !!mut, track: !!track && !name.startsWith("_"), used: false, node });
     }
     scoped(s) { this.push(); this.st(s); this.pop(); }
@@ -909,7 +909,7 @@
           }
           if (this.funcs.has(e.name)) this.err(`'${e.name}' is a function — call it with ${e.name}(...)`, e);
           if (this.structs.has(e.name)) this.err(`'${e.name}' is a kel — make one with ${e.name}(field: value, ...)`, e);
-          const hint = { nu: " — use it as nu.kar(...), nu.pi", print: " — write kan value", true: " — yes is ya", false: " — no is nai", null: " — Sprout has no empty value", nil: " — Sprout has no empty value" }[e.name] || "";
+          const hint = { nu: " — use it as nu.kar(...), nu.pi", print: " — write kan value", true: " — yes is ya", false: " — no is nai", null: " — Indigent has no empty value", nil: " — Indigent has no empty value" }[e.name] || "";
           this.err(`'${e.name}' isn't defined${hint}`, e);
           break;
         }
@@ -1052,7 +1052,7 @@
         if (f) { e.field = f; return f.t; }
         if (ot.methods.has(e.name)) this.err(`'${e.name}' is a function — call it with ${e.name}(...)`, e);
       }
-      const hint = ["length", "size", "count", "len", "Length", "Count"].includes(e.name) ? " — Sprout's word for size is .lar" : "";
+      const hint = ["length", "size", "count", "len", "Length", "Count"].includes(e.name) ? " — Indigent's word for size is .lar" : "";
       this.err(`${tname(ot)} has no '${e.name}'${hint}`, e);
     }
 
@@ -1154,7 +1154,7 @@
         }
       }
       const known = { add: "pon", push: "pon", append: "pon", contains: "kon", has: "kon", indexOf: "ken", find: "ken", join: "jun", split: "sek", replace: "muta", upper: "mayu", toUpperCase: "mayu", lower: "minu", trim: "lis", pop: "lez", remove: "dro", insert: "ens", sort: "ord", sorted: "ord", reverse: "tur", sum: "som", max: "mak", min: "mun" };
-      const hint = known[c.name] ? ` — Sprout's word for that is .${known[c.name]}(...)` : "";
+      const hint = known[c.name] ? ` — Indigent's word for that is .${known[c.name]}(...)` : "";
       this.err(`${tname(ot)} has no function '${c.name}'${hint}`, c);
     }
   }
@@ -1206,7 +1206,7 @@
     return '"' + s.replace(/[\\"\n\t\r]/g, c => ({ "\\": "\\\\", '"': '\\"', "\n": "\\n", "\t": "\\t", "\r": "\\r" })[c]) + '"';
   }
 
-  // ===================================================================== seeds: Sprout's bytecode
+  // ===================================================================== seeds: Indigent's bytecode
   // A seed is a self-contained compiled program: a table of types, a pool of constants and a list
   // of functions. Each function has flat code (opcode, operands...), a parallel table of source
   // lines, and names for its slots. Function 0 is the top-level code.
@@ -1402,7 +1402,7 @@
       for (const f of all) this.fns[this.fnIds.get(f)] = this.compileFn(f);
       for (const st of chk.structList) this.fns[this.initIds.get(st.name)] = this.compileInit(st);
       this.fns[0] = this.compileMain(chk.main);
-      return { magic: "sprout-seed", version: SEED_VERSION, types: this.types, consts: this.consts, fns: this.fns };
+      return { magic: "indigent-seed", version: SEED_VERSION, types: this.types, consts: this.consts, fns: this.fns };
     }
 
     ctx(name, short, kind, line) {
@@ -1848,13 +1848,13 @@
   }
   function c_line(comp, line) { if (line) comp.cur.line = line; }
 
-  // ===================================================================== the Sprout VM
+  // ===================================================================== the Indigent VM
   // A stack machine. Each call gets a frame with its own slots; the VM keeps its own call
   // stack, so deep recursion is limited by MAX_DEPTH rather than by the host.
   class VM {
     constructor(seed, out, input) {
       this.input = input || "";
-      if (!seed || seed.magic !== "sprout-seed") throw new Error("this isn't a Sprout seed");
+      if (!seed || seed.magic !== "indigent-seed") throw new Error("this isn't a Indigent seed");
       if (seed.version !== SEED_VERSION) throw new Error(`this seed is version ${seed.version}; this VM runs version ${SEED_VERSION}`);
       this.types = seed.types; this.consts = seed.consts; this.fns = seed.fns;
       this.out = out; this.steps = 0;
@@ -2096,13 +2096,13 @@
   const kindText = k => KIND_TEXT[k] || k;
   function errorText(r) {
     if (r.phase === "compile") return `line ${r.line}, col ${r.col}: ${r.error}`;
-    return `Sprout stopped on line ${r.line} (${kindText(r.kind)}):\n${r.error}${traceText(r.trace)}`;
+    return `Indigent stopped on line ${r.line} (${kindText(r.kind)}):\n${r.error}${traceText(r.trace)}`;
   }
 
   // ===================================================================== exports
-  const Sprout = { lex, compile, seedOf, run, runSeed, disassemble, errorText, traceText, kindText, fmtDouble, CompileError, RuntimeError, VM, OPS: OPS_TABLE.map(x => x[0]), KEYWORDS: [...KEYWORDS] };
-  if (typeof module !== "undefined" && module.exports) module.exports = Sprout;
-  else root.Sprout = Sprout;
+  const Indigent = { lex, compile, seedOf, run, runSeed, disassemble, errorText, traceText, kindText, fmtDouble, CompileError, RuntimeError, VM, OPS: OPS_TABLE.map(x => x[0]), KEYWORDS: [...KEYWORDS] };
+  if (typeof module !== "undefined" && module.exports) module.exports = Indigent;
+  else root.Indigent = Indigent;
 
   // Web Worker mode: the playground runs programs here so the page never freezes.
   if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof WorkerGlobalScope) {
@@ -2128,7 +2128,7 @@
   if (typeof require !== "undefined" && typeof module !== "undefined" && require.main === module) {
     const fs = require("fs");
     const [cmd, file, ...rest] = process.argv.slice(2);
-    const usage = "Usage: node sprout.js run|check|build|dis file.sp|file.seed [-o out.seed]";
+    const usage = "Usage: node indigent.js run|check|build|dis file.ind|file.seed [-o out.seed]";
     if (!cmd || !file) { console.error(usage); process.exit(2); }
     const raw = fs.readFileSync(file, "utf8");
     const isSeed = /\.seed$/i.test(file);
@@ -2146,7 +2146,7 @@
       const oi = rest.indexOf("-o");
       const name = oi >= 0 ? rest[oi + 1] : file.replace(/\.[^.\/\\]+$/, "") + ".seed";
       fs.writeFileSync(name, JSON.stringify(getSeed()));
-      console.log(`Planted ${name} — run it with: node sprout.js run ${name}`);
+      console.log(`Planted ${name} — run it with: node indigent.js run ${name}`);
     } else { console.error(usage); process.exit(2); }
   }
 })(typeof window !== "undefined" ? window : typeof self !== "undefined" ? self : this);

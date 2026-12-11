@@ -1,12 +1,12 @@
 // Every test program is compiled twice: by the bootstrap compiler (JavaScript) and by the
-// self-hosted compiler (Sprout, running on the VM). Both seeds then run on the VM; outputs and
+// self-hosted compiler (Indigent, running on the VM). Both seeds then run on the VM; outputs and
 // error messages must be identical. Compile errors must match too.
 const fs = require("fs");
-const S = require("./bootstrap/sprout-bootstrap.js");   // reference: the retired JavaScript compiler
-const V = require("./sprout.js");                          // the shipped runtime: VM + compiler.seed
+const S = require("./bootstrap/indigent-bootstrap.js");   // reference: the retired JavaScript compiler
+const V = require("./indigent.js");                          // the shipped runtime: VM + compiler.seed
 V.useCompiler(JSON.parse(fs.readFileSync(process.argv[2] || "compiler.seed", "utf8")));
 const progs = [];
-for (const f of fs.readdirSync("t5").filter(f => f.endsWith(".sp")).sort()) progs.push([f, fs.readFileSync("t5/" + f, "utf8")]);
+for (const f of fs.readdirSync("t5").filter(f => f.endsWith(".ind")).sort()) progs.push([f, fs.readFileSync("t5/" + f, "utf8")]);
 if (fs.existsSync("t5/errors.txt")) {
   // each case separated by a line of ====
   fs.readFileSync("t5/errors.txt", "utf8").split(/\n====\n/).forEach((c, i) => progs.push([`error case ${i + 1}`, c]));

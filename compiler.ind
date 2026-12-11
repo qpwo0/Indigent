@@ -1,7 +1,7 @@
 ~ ============================================================================
-~ The Sprout compiler, written in Sprout.
+~ The Indigent compiler, written in Indigent.
 ~
-~ It reads Sprout source from kiri(), and writes the compiled program, a seed,
+~ It reads Indigent source from kiri(), and writes the compiled program, a seed,
 ~ with kana. When the source has a mistake it stops with
 ~     drun "@line:col:message"
 ~ which the host shows as a compile error.
@@ -42,8 +42,8 @@ olo foreign(s ser) ru ser
         "+=" : tem "write x : x + 1"
         "-=" : tem "write x : x - 1"
         "*=" : tem "write x : x * 2"
-        "{" : tem "Sprout uses indentation, not braces"
-        "}" : tem "Sprout uses indentation, not braces"
+        "{" : tem "Indigent uses indentation, not braces"
+        "}" : tem "Indigent uses indentation, not braces"
         ";" : tem "a line ends a statement — remove the ;"
         "!" : tem "write na for 'not'"
         "?" : tem "write zo c ka a zal b"
@@ -317,11 +317,11 @@ olo lexi(src ser, l0 tal, c0 tal, inline vis) ru [Tok]
         zal zo two = "<=" ul two = ">="
             opw : two
         zal zo foreign(two) =/= ""
-            drun mis(line, col, "'" + two + "' isn't Sprout — " + foreign(two))
+            drun mis(line, col, "'" + two + "' isn't Indigent — " + foreign(two))
         zal zo "=<>+-*/%()[[]],.:^".kon(c)
             opw : c
         zal zo foreign(c) =/= ""
-            drun mis(line, col, "'" + c + "' isn't Sprout — " + foreign(c))
+            drun mis(line, col, "'" + c + "' isn't Indigent — " + foreign(c))
         zal
             drun mis(line, col, "unexpected character '" + c + "'")
         zo opw = "(" ul opw = "[[" ka depth : depth + 1
@@ -1090,7 +1090,7 @@ olo namehint(s ser) ru ser
         "print" : tem " — write kan value"
         "true" : tem " — yes is ya"
         "false" : tem " — no is nai"
-        "null", "nil" : tem " — Sprout has no empty value"
+        "null", "nil" : tem " — Indigent has no empty value"
         zal : tem ""
 
 olo rets(nd Node) ru vis
@@ -1229,7 +1229,7 @@ kel Gen
     vil [dek] : []
     vih [dek] : []
     depth tal : 0
-    ~ instruction and built-in numbering of the Sprout VM
+    ~ instruction and built-in numbering of the Indigent VM
     opn [ser] : ["HALT", "CONST", "INT", "POP", "DUP", "DUP2", "LOAD", "STORE", "GETF", "SETF", "GETI", "SETI", "LEN", "SLICE", "ADDI", "SUBI", "MULI", "DIVI", "MODI", "NEGI", "ADDR", "SUBR", "MULR", "DIVR", "MODR", "NEGR", "CONCAT", "LT", "LE", "GT", "GE", "EQ", "NE", "EQD", "NED", "NOT", "JMP", "JF", "JT", "JFK", "JTK", "CALL", "RET", "RETV", "CALLB", "STR", "STRN", "LIST", "MAKE", "COPY", "SETALL", "FILL", "SAY", "WRITE", "TOINT", "PARSEI", "PARSER", "FAIL", "STEPCHK", "RANGETEST"]
     bin [ser] : ["io.input", "math.sqrt", "math.floor", "math.ceil", "math.round", "math.pow", "math.absi", "math.absr", "math.maxi", "math.mini", "math.maxr", "math.minr", "s.upper", "s.lower", "s.trim", "s.has", "s.starts", "s.ends", "s.find", "s.replace", "s.repeat", "s.split", "l.has", "l.find", "l.join", "l.add", "l.insert", "l.remove", "l.pop", "l.clear", "l.reversed", "l.sorted", "l.sumi", "l.sumr", "l.min", "l.max"]
 
@@ -1701,7 +1701,7 @@ kel Gen
     olo declare!(nm ser, t tal, mu vis, track vis, l tal, c tal) ru tal
         zo vfind(nm) >= 0 ka drun mis(l, c, "'" + nm + "' already exists here — pick another name")
         zo own >= 0 ek shfn[own].kon(nm) ka drun mis(l, c, "'" + nm + "' is a field of " + shn[own] + " — pick another name")
-        zo ["print", "write", "assert", "nu", "pila", "kiri", "result"].kon(nm) ka drun mis(l, c, "'" + nm + "' is built into Sprout — pick another name")
+        zo ["print", "write", "assert", "nu", "pila", "kiri", "result"].kon(nm) ka drun mis(l, c, "'" + nm + "' is built into Indigent — pick another name")
         zo uname.kon(nm) ul curuv.kon(nm) ka drun mis(l, c, "'" + nm + "' is a unit — pick another name")
         ven sl : newslot!(nm)
         addvar!(nm, t, mu, track ek nm[0] =/= "_", sl, l, c)
@@ -2378,7 +2378,7 @@ kel Gen
             em1!("GETF", shfn[tsh[ot]].ken(nd.s))
             tem ft
         sil hint : ""
-        zo ["length", "size", "count", "len", "Length", "Count"].kon(nd.s) ka hint : " — Sprout's word for size is .lar"
+        zo ["length", "size", "count", "len", "Length", "Count"].kon(nd.s) ka hint : " — Indigent's word for size is .lar"
         drun mis(nd.line, nd.col, tkey[ot] + " has no '" + nd.s + "'" + hint)
 
     ~ checks and writes the values of a call, and gives back the result type,
@@ -2593,7 +2593,7 @@ kel Gen
             zo lm = "sum" ka tem bcall!(nd, nm, zo isi(el) ka "l.sumi" zal "l.sumr", [], loose, el, -1)
             tem bcall!(nd, nm, "l." + lm, [], el, el, -1)
         sil hint : ""
-        zo knownhint(nm) =/= "" ka hint : " — Sprout's word for that is ." + knownhint(nm) + "(...)"
+        zo knownhint(nm) =/= "" ka hint : " — Indigent's word for that is ." + knownhint(nm) + "(...)"
         drun mis(cal.line, cal.col, tkey[ot] + " has no function '" + nm + "'" + hint)
 
     olo listlit!(nd Node, want tal) ru tal
@@ -2830,7 +2830,7 @@ kel Gen
             zo it.k = "olo"
                 zo ffind(it.s) >= 0 ka drun mis(it.line, it.col, "there's already a function called '" + it.s + "'")
                 zo uname.kon(it.s) ka drun mis(it.line, it.col, "'" + it.s + "' is already a unit")
-                zo ["print", "write", "assert", "nu", "pila", "kiri", "result"].kon(it.s) ka drun mis(it.line, it.col, "'" + it.s + "' is built into Sprout — pick another name")
+                zo ["print", "write", "assert", "nu", "pila", "kiri", "result"].kon(it.s) ka drun mis(it.line, it.col, "'" + it.s + "' is built into Indigent — pick another name")
                 sig!(it, -1)
 
     olo reset!(owner tal, mu vis, rtt tal, main vis, name ser)
@@ -3016,7 +3016,7 @@ kel Gen
         ven fns [ser] : []
         pas i, nm ov oname
             fns.pon("{\"name\":" + jq(nm) + ",\"short\":" + jq(oshort[i]) + ",\"kind\":" + jq(okind[i]) + ",\"params\":" + (oparams[i] tu ser) + ",\"slots\":" + (oslots[i] tu ser) + ",\"code\":[[" + ocode[i].jun(",") + "]],\"lines\":[[" + olines[i].jun(",") + "]],\"names\":[[" + jqs(onames[i]) + "]]}")
-        tem "{\"magic\":\"sprout-seed\",\"version\":1,\"types\":[[" + ts.jun(",") + "]],\"consts\":[[" + cv.jun(",") + "]],\"fns\":[[" + fns.jun(",") + "]]}"
+        tem "{\"magic\":\"indigent-seed\",\"version\":1,\"types\":[[" + ts.jun(",") + "]],\"consts\":[[" + cv.jun(",") + "]],\"fns\":[[" + fns.jun(",") + "]]}"
 
 ~ ---------------------------------------------------------------- run
 

@@ -1,21 +1,21 @@
-# Sprout, with its VM in Java
+# Indigent, with its VM in Java
 
-- `SproutVM.java`: the Sprout VM, disassembler and command line (about 820 lines, standard JDK only). This is the only file in a language other than Sprout.
-- `compiler.seed`: the Sprout compiler, written in Sprout and compiled by itself.
-- `compiler.sp`: the compiler's source.
+- `IndigentVM.java`: the Indigent VM, disassembler and command line (about 820 lines, standard JDK only). This is the only file in a language other than Indigent.
+- `compiler.seed`: the Indigent compiler, written in Indigent and compiled by itself.
+- `compiler.ind`: the compiler's source.
 - `examples/`: test programs.
 
 ```
-javac SproutVM.java
-java SproutVM run examples/hello.sp
-java SproutVM run program.sp some input text      (read it in the program with kiri())
-java SproutVM build program.sp -o program.seed
-java SproutVM run program.seed
-java SproutVM dis program.sp                       (shows the bytecode)
-java SproutVM build compiler.sp -o compiler.seed   (the compiler rebuilds itself, byte for byte)
+javac IndigentVM.java
+java IndigentVM run examples/hello.ind
+java IndigentVM run program.ind some input text      (read it in the program with kiri())
+java IndigentVM build program.ind -o program.seed
+java IndigentVM run program.seed
+java IndigentVM dis program.ind                       (shows the bytecode)
+java IndigentVM build compiler.ind -o compiler.seed   (the compiler rebuilds itself, byte for byte)
 ```
 
-`compiler.seed` is looked for in `$SPROUT_HOME`, next to `SproutVM.class`, then in the current folder.
+`compiler.seed` is looked for in `$INDIGENT_HOME`, next to `IndigentVM.class`, then in the current folder.
 
 ## Units and ranges
 
@@ -28,4 +28,4 @@ olo die(face tal 1 ta 6) ru ser : "rolled [face]"
 olo hyp[u](a dek u, b dek u) ru dek u : nu.kar(a * a + b * b)
 ```
 
-See `examples/units.sp`, `examples/ranges.sp` and `examples/narrow.sp`.
+See `examples/units.ind`, `examples/ranges.ind` and `examples/narrow.ind`.

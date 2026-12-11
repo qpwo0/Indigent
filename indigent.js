@@ -1,16 +1,16 @@
-// Sprout VM — runs seeds, Sprout's compiled programs.
+// Indigent VM — runs seeds, Indigent's compiled programs.
 //
-// This file is the only part of Sprout written in another language. It contains:
-//   * the Sprout VM: a stack machine with 60 instructions, its own call stack, and checks for
+// This file is the only part of Indigent written in another language. It contains:
+//   * the Indigent VM: a stack machine with 60 instructions, its own call stack, and checks for
 //     list bounds, tal overflow, division by zero, nis/tov contracts and call depth;
 //   * a disassembler for seeds;
-//   * a small host: it runs compiler.seed (the Sprout compiler, written in Sprout and compiled
-//     by itself) to turn Sprout source into a seed, then runs that seed.
+//   * a small host: it runs compiler.seed (the Indigent compiler, written in Indigent and compiled
+//     by itself) to turn Indigent source into a seed, then runs that seed.
 //
-// Node:   node sprout.js run   program.sp|program.seed
-//         node sprout.js build program.sp [-o program.seed]
-//         node sprout.js dis   program.sp|program.seed
-//         node sprout.js build compiler.sp -o compiler.seed     (the compiler rebuilds itself)
+// Node:   node indigent.js run   program.ind|program.seed
+//         node indigent.js build program.ind [-o program.seed]
+//         node indigent.js dis   program.ind|program.seed
+//         node indigent.js build compiler.ind -o compiler.seed     (the compiler rebuilds itself)
 (function (root) {
   "use strict";
 
@@ -43,7 +43,7 @@
     return '"' + s.replace(/[\\"\n\t\r]/g, c => ({ "\\": "\\\\", '"': '\\"', "\n": "\\n", "\t": "\\t", "\r": "\\r" })[c]) + '"';
   }
 
-  // ===================================================================== seeds: Sprout's bytecode
+  // ===================================================================== seeds: Indigent's bytecode
   // A seed is a self-contained compiled program: a table of types, a pool of constants and a list
   // of functions. Each function has flat code (opcode, operands...), a parallel table of source
   // lines, and names for its slots. Function 0 is the top-level code.
@@ -202,13 +202,13 @@
   const BUILTIN_ID = {};
   BUILTIN_LIST.forEach((n, i) => { BUILTIN_ID[n] = i; });
 
-  // ===================================================================== the Sprout VM
+  // ===================================================================== the Indigent VM
   // A stack machine. Each call gets a frame with its own slots; the VM keeps its own call
   // stack, so deep recursion is limited by MAX_DEPTH rather than by the host.
   class VM {
     constructor(seed, out, input) {
       this.input = input || "";
-      if (!seed || seed.magic !== "sprout-seed") throw new Error("this isn't a Sprout seed");
+      if (!seed || seed.magic !== "indigent-seed") throw new Error("this isn't a Indigent seed");
       if (seed.version !== SEED_VERSION) throw new Error(`this seed is version ${seed.version}; this VM runs version ${SEED_VERSION}`);
       this.types = seed.types; this.consts = seed.consts; this.fns = seed.fns;
       this.out = out; this.steps = 0;
@@ -423,7 +423,7 @@
   function useCompiler(seed) { compilerSeed = seed; }
 
   function seedOf(src, opts) {
-    if (!compilerSeed) throw new Error("the Sprout compiler (compiler.seed) isn't loaded");
+    if (!compilerSeed) throw new Error("the Indigent compiler (compiler.seed) isn't loaded");
     let out = "";
     const vm = new VM(compilerSeed, s => { out += s; }, src);
     try { vm.run(opts && opts.maxSteps); }
@@ -469,13 +469,13 @@
   const kindText = k => KIND_TEXT[k] || k;
   function errorText(r) {
     if (r.phase === "compile") return `line ${r.line}, col ${r.col}: ${r.error}`;
-    return `Sprout stopped on line ${r.line} (${kindText(r.kind)}):\n${r.error}${traceText(r.trace)}`;
+    return `Indigent stopped on line ${r.line} (${kindText(r.kind)}):\n${r.error}${traceText(r.trace)}`;
   }
 
   // ===================================================================== exports
-  const Sprout = { useCompiler, seedOf, run, runSeed, disassemble, errorText, traceText, kindText, fmtDouble, CompileError, RuntimeError, VM, OPS: OPS_TABLE.map(x => x[0]) };
-  if (typeof module !== "undefined" && module.exports) module.exports = Sprout;
-  else root.Sprout = Sprout;
+  const Indigent = { useCompiler, seedOf, run, runSeed, disassemble, errorText, traceText, kindText, fmtDouble, CompileError, RuntimeError, VM, OPS: OPS_TABLE.map(x => x[0]) };
+  if (typeof module !== "undefined" && module.exports) module.exports = Indigent;
+  else root.Indigent = Indigent;
 
   // Web Worker mode: the playground compiles and runs programs here so the page never freezes.
   if (typeof WorkerGlobalScope !== "undefined" && typeof self !== "undefined" && self instanceof WorkerGlobalScope) {
@@ -504,7 +504,7 @@
     const fs = require("fs"), path = require("path");
     useCompiler(JSON.parse(fs.readFileSync(path.join(__dirname, "compiler.seed"), "utf8")));
     const [cmd, file, ...rest] = process.argv.slice(2);
-    const usage = "Usage: node sprout.js run|build|dis file.sp|file.seed [-o out.seed]";
+    const usage = "Usage: node indigent.js run|build|dis file.ind|file.seed [-o out.seed]";
     if (!cmd || !file) { console.error(usage); process.exit(2); }
     const raw = fs.readFileSync(file, "utf8");
     const getSeed = () => {

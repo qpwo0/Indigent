@@ -1,12 +1,12 @@
 const EX = [
- ["Hello", "hello.sp", `~ Code runs from the top. Text fills in [values] by itself.
+ ["Hello", "hello.ind", `~ Code runs from the top. Text fills in [values] by itself.
 ven name : "world"
 kan "Hello, [name]!"
 
 ven apples : 3
 ven price : 0.5
 kan "[apples] apples cost [apples * price] euros"`],
- ["ven & sil", "values.sp", `~ ven makes a fixed value. sil makes one that can change.
+ ["ven & sil", "values.ind", `~ ven makes a fixed value. sil makes one that can change.
 ven limit : 5
 sil total : 0
 
@@ -16,7 +16,7 @@ kan "1 + 2 + ... + [limit] = [total]"
 
 ~ Try it: remove the ~ below and press Run.
 ~ limit : 6`],
- ["Kels", "vek.sp", `kel Vek
+ ["Kels", "vek.ind", `kel Vek
     x dek
     y dek
 
@@ -38,7 +38,7 @@ kan b
 kan "length of a: [a.lar()]"
 kan "a + b = [a.plus(b)]"
 kan "a = Vek(x: 3, y: 4)? [a = Vek(x: 3, y: 4)]"`],
- ["Mor", "mor.sp", `olo describe(n tal) ru ser : mor n % 15
+ ["Mor", "mor.ind", `olo describe(n tal) ru ser : mor n % 15
     0 : "FizzBuzz"
     3, 6, 9, 12 : "Fizz"
     5, 10 : "Buzz"
@@ -55,7 +55,7 @@ ven grade : mor score
     65 tai 80 : "C"
     zal : "keep going"
 kan "score [score] is a [grade]"`],
- ["Promises", "promises.sp", `~ nis: what must be true when the function is called
+ ["Promises", "promises.ind", `~ nis: what must be true when the function is called
 ~ tov: what the function promises about its result, ula
 olo klamp(x tal, lo tal, hi tal) ru tal
     nis lo <= hi
@@ -72,7 +72,7 @@ kan klamp(15, 0, 10)
 kan klamp(-3, 0, 10)
 kan sloppy(5)
 kan sloppy(-5)`],
- ["Primes", "primes.sp", `ven n : 60
+ ["Primes", "primes.ind", `ven n : 60
 ven composite : pila(n + 1, nai)
 ven primes [tal] : []
 
@@ -85,7 +85,7 @@ pas i ov 2 ta n
 kan "[primes.lar] primes up to [n]:"
 kan primes.jun(", ")
 kan "sum [primes.som()], the last five [primes[primes.lar - 5 tai primes.lar]]"`],
- ["Words", "words.sp", `ven sentence : "the quick brown fox jumps over the lazy dog the end"
+ ["Words", "words.ind", `ven sentence : "the quick brown fox jumps over the lazy dog the end"
 ven words : sentence.sek(" ")
 
 ven unique [ser] : []
@@ -101,7 +101,7 @@ pas i, w ov unique
         at : i
 kan "longest: [longest.mayu()] (word #[at + 1])"
 kan unique.ord()`],
- ["Safety", "safety.sp", `~ Reading past the end of a list, or counting past the largest tal,
+ ["Safety", "safety.ind", `~ Reading past the end of a list, or counting past the largest tal,
 ~ doesn't quietly give a wrong answer: the VM stops with a clear message.
 ven scores : [90, 75, 60]
 kan scores[2]
@@ -110,7 +110,7 @@ sil big : 2147483647
 kan big
 
 kan scores[3]   ~ there is no index 3`],
- ["Traces", "traces.sp", `~ When something goes wrong deep inside, the VM reports
+ ["Traces", "traces.ind", `~ When something goes wrong deep inside, the VM reports
 ~ the whole chain of calls that led there.
 olo find(users [ser], id tal) ru ser
     nis id >= 0
@@ -125,14 +125,14 @@ olo greet_all(users [ser], ids [tal])
         greet(users, id)
 
 greet_all(["ada", "grace", "edsger"], [0, 2, 5])`],
- ["Input", "input.sp", `~ kiri() gives the text typed in the input box below the editor.
+ ["Input", "input.ind", `~ kiri() gives the text typed in the input box below the editor.
 ven given : kiri()
 ven parts : given.sek(" ")
 sil total : 0
 pas p ov parts
     total : total + (p tu tal)
 kan "[parts.lar] numbers, total [total]"`, "4 8 15 16 23 42"],
- ["Units", "units.sp", `~ mira declares a unit. Units made from others convert by themselves.
+ ["Units", "units.ind", `~ mira declares a unit. Units made from others convert by themselves.
 mira m
 mira s
 mira kg
@@ -156,7 +156,7 @@ kan hyp(0.3 km, 400.0 m)
 ~ Mixing kinds of unit is caught before anything runs. Remove the ~ to see:
 ~ kan trip + time
 `],
- ["Ranges", "ranges.sp", `~ A number type can carry its range: tal 1 ta 6, dek 0.0 ta 1.0, tal 0 ta 100 sal 5.
+ ["Ranges", "ranges.ind", `~ A number type can carry its range: tal 1 ta 6, dek 0.0 ta 1.0, tal 0 ta 100 sal 5.
 ~ The compiler proves what it can; anything else is checked as the program runs.
 olo die(face tal 1 ta 6) ru ser : ["one", "two", "three", "four", "five", "six"][face - 1]
 
@@ -183,7 +183,7 @@ kan rolls
 ~ ven input : 7
 ~ kan die(input)
 `],
- ["Compile error", "oops.sp", `~ The compiler catches mistakes before anything runs.
+ ["Compile error", "oops.ind", `~ The compiler catches mistakes before anything runs.
 sil count : 0
 pas i ov 1 ta 3
     count : count + i
