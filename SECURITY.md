@@ -1,0 +1,80 @@
+# Indigent security
+
+No language can be made impenetrable by everything: every system runs on hardware, an operating
+system and a host program that it does not control. What Indigent can do, and does, is close every
+way in that its own design opens, check each closure with tests that try to break it, and say
+plainly what is left outside.
+
+## How languages are attacked, and what Indigent does about it
+
+| How attackers get in | Where it has happened | Indigent |
+|---|---|---|
+| **Memory errors**: reading or writing past the end of a buffer, using freed memory | Most serious bugs in large C and C++ codebases ([Chromium](https://www.chromium.org/Home/chromium-security/memory-safety/)) | Both VMs are written in memory-safe languages (Java, JavaScript), and Indigent has no pointers, no manual memory and no way to reach the host's memory. |
+| **Out-of-bounds indexes, integer overflow, uninitialized values** | Perennial entries on the [CWE Top 25](https://cwe.mitre.org/top25/) | Every index is checked, `tal` arithmetic is checked for overflow, there is no null, the compiler rejects a read before a value is given, and range types (`tal 1 ta 6`) are proved or checked. |
+| **Hostile bytecode**: a hand-made compiled file that misuses values to break out of the VM | The reason the [JVM verifies class files](https://docs.oracle.com/javase/specs/jvms/se21/html/jvms-4.html#jvms-4.10) and [WebAssembly validates modules](https://webassembly.github.io/spec/core/valid/index.html) before running them | **The seed verifier** (below) proves every seed safe before a single instruction runs, in both VMs, with identical rules. |
+| **Injection**: data that gets run as code (SQL, shell, `eval`, format strings, lookups) | [Log4Shell](https://nvd.nist.gov/vuln/detail/CVE-2021-44228) | Indigent has no `eval`, no shell, no format strings and no way to load code at run time. A program's only contact with the world is its input text and its output text. |
+| **Unsafe deserialization**: loading a file that builds live objects or runs code | Python `pickle`, Java serialization gadget chains, JavaScript prototype pollution | Seeds are plain JSON data. Both VMs read them with a strict parser that caps nesting, ignore inherited keys such as `__proto__`, and rebuild a fresh seed only from parts they checked. |
+| **Resource exhaustion**: programs or inputs that eat all time, memory or stack | ReDoS, zip bombs, "billion laughs" | A step budget; a call depth limit (10,000); caps of 16,777,216 characters per text and items per list; a budget of 536,870,912 characters and items made in bulk per run; a 1,000-level limit when printing, comparing or copying nested values; size limits on every part of a seed. The VM keeps its own call stack, so deep recursion never reaches the host's stack. |
+| **A sabotaged compiler**: a compiler binary that hides code found in no source and copies itself into every rebuild | Ken Thompson's [*Reflections on Trusting Trust*](https://dl.acm.org/doi/10.1145/358198.358210) (1984) | **Diverse double-compiling** ([David A. Wheeler](https://dwheeler.com/trusting-trust/)): `security/ddc.js` rebuilds the compiler with the separately written bootstrap compiler and VM and requires a byte-for-byte match. |
+| **Supply chain**: a compromised dependency or build tool | The [xz backdoor](https://nvd.nist.gov/vuln/detail/CVE-2024-3094), malicious npm and PyPI packages | Indigent has no dependencies at all: one JavaScript file, one Java file using only the standard JDK, and its own compiler. Every file has a SHA-256 checksum in `SHA256SUMS`. |
+| **Host faults**: a bug in the VM itself | Every large VM has had them | Defence in depth: anything the host throws while running a program is caught and reported as a clean stop (`VM fault`), never a crash or a stack trace. In all the attack runs below it never fired. |
+| **Script injection in the playground** | Cross-site scripting | All program output, errors and code are escaped before they reach the page, and programs run in a Web Worker that the page can stop at any moment. |
+
+## The seed verifier
+
+Seeds (`.seed` files, Indigent's bytecode) may come from anywhere, so the VMs trust nothing in them.
+Since seed format 2, each function states its parameter and result types and each new list states
+its item type. Before a seed runs, `verify()` in `indigent.js` and `IndigentVM.java`:
+
+1. checks the structure: every field present with the right kind of value, every size within limits,
+   no type that contains itself, and list nesting no deeper than 64 levels;
+2. decodes each function, refusing unknown instructions and instructions cut off at the end;
+3. follows every path through every function, tracking what kind of value sits in each stack
+   position and slot (whole number, real number, ya/nai, text, a list of something, a particular kel).
+   It refuses a seed that could:
+   - use a value as the wrong kind: text as a number, a number as a list, a list as a kel;
+   - read a slot before it has a value, or touch a slot, constant, function, type or field that doesn't exist;
+   - jump outside the code or into the middle of an instruction;
+   - underflow its stack, let it grow past 4,096 entries, or reach one point with different stack shapes;
+   - call a function or built-in with the wrong number or kinds of values;
+   - fall off the end of a function, or return the wrong kind of result.
+
+The compiler's own 280 KB seed is verified in about 30 ms. Building the verifier caught one real
+inconsistency in the compiler: loop counters were advanced with real-number addition. They now use
+checked whole-number addition.
+
+## Checking it yourself
+
+```
+node selftest.js            # 62 programs: bootstrap compiler + VM vs the shipped compiler + verifying VM
+node t6test.js              # 30 unit and range cases
+node javatest.js            # 115 cases: the Java and JavaScript VMs give identical results
+node security/ddc.js        # the trusting-trust check
+node security/attack.js 20000            # hostile seeds and programs, then 20,000 corrupted seeds
+DUMP=/tmp/seeds DUMP_ONLY=1 node security/attack.js 1500 && node security/parity.js /tmp/seeds
+                            # both VMs give the same result on every hostile and corrupted seed
+node security/compiler-fuzz.js 1000     # hostile and random source code fed to the compiler
+node indigent.js verify program.seed    # verify a seed without running it (also: java IndigentVM verify)
+```
+
+Results when this version was made:
+
+- **Hostile seeds:** all 38 hand-made attacks behave as intended. Every malformed and type-confused seed is refused before it runs, and memory bombs, endless loops and self-holding values stop cleanly.
+- **Corrupted seeds:** across 20,000 randomly corrupted seeds there were no host crashes and no VM faults.
+- **Both VMs:** they gave identical results on 1,538 hostile and corrupted seeds.
+- **Hostile source:** across 1,012 hostile or random sources the compiler never crashed or faulted.
+- **Trusting trust:** the independent build matches `compiler.seed` byte for byte.
+
+## What is outside Indigent's reach
+
+- **The machine underneath.** A compromised operating system, Node.js, JVM or browser, or a hardware
+  flaw such as Spectre, is below anything a language can defend against.
+- **Timing.** Indigent makes no promise that code runs in constant time, so it is not suited to writing
+  cryptography that must resist timing attacks.
+- **Memory under the budget.** The bulk-allocation budget and per-value caps bound what one run can
+  build. A host with very little memory can still run out first; the Java VM then reports a
+  `VM fault` stop, while Node.js may end the process.
+- **Endless programs on the command line.** The command line has no step limit unless you pass
+  `--max-steps N`. The playground always has one.
+- **Logic mistakes in programs.** Indigent catches many errors, but it cannot tell whether a correct-looking
+  program does what its author meant.

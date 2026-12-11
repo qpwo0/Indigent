@@ -19,12 +19,23 @@ The language was first called Sprout. The same version under its old name is tag
 | `playground/` | The browser playground; serve the folder and open `index.html` |
 | `t5/`, `t6/` | Test programs: the language core, and units and ranges |
 | `selftest.js`, `t6test.js`, `javatest.js` | The test runners |
-| `bootstrap/` | The retired JavaScript compiler, kept as the reference for `selftest.js` |
+| `bootstrap/` | The retired JavaScript compiler and its VM: the reference for `selftest.js` and the independent build for `security/ddc.js` |
+| `security/` | Attack, fuzzing and parity tests, and the trusting-trust check |
+| `SECURITY.md` | How languages are attacked, what Indigent does about each way in, and what lies outside its reach |
 
 ## Running
 
     node indigent.js run t6/units.ind
     cd java && javac IndigentVM.java && cp ../compiler.seed . && java IndigentVM run ../t6/units.ind
+
+## Security
+
+Every seed is verified before it runs, every run has limits, and the compiler can be rebuilt
+independently to prove it matches its source. See `SECURITY.md`; the main checks are:
+
+    node security/ddc.js                 # the trusting-trust check
+    node security/attack.js 20000        # hostile and corrupted seeds
+    node indigent.js verify program.seed # check a seed without running it
 
 ## Checking that this copy is intact
 
@@ -39,4 +50,5 @@ The language was first called Sprout. The same version under its old name is tag
 
 Invented keywords (ven, sil, olo, zo, pas, mor, kel, kan…), indentation blocks, static types,
 kels with ! for change, nis/tov contracts, checked indexes and overflow, units of measure (mira),
-range types (tal 1 ta 6) proved by the compiler where possible, and unit-generic functions (olo f[u](…)).
+range types (tal 1 ta 6) proved by the compiler where possible, unit-generic functions (olo f[u](…)),
+and seeds (format 2) that are verified before they run.

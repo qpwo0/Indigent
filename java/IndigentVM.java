@@ -11,7 +11,11 @@
 //   java IndigentVM run   program.seed [input text]
 //   java IndigentVM build program.ind [-o out.seed]
 //   java IndigentVM dis   program.ind|program.seed
+//   java IndigentVM verify program.seed               (check a seed without running it)
 //   java IndigentVM build compiler.ind -o compiler.seed  (the compiler rebuilds itself)
+//   add --max-steps N to stop a program after N steps
+//
+// Every seed is verified before it runs, with the same rules and messages as indigent.js: see verify().
 //
 // compiler.seed is looked for in $INDIGENT_HOME, next to IndigentVM.class, then in the current folder.
 
@@ -31,6 +35,9 @@ public final class IndigentVM {
     List<Object[]> trace = new ArrayList<>();
     IndigentError(String kind, String msg) { super(msg, null, false, false); this.kind = kind; }
   }
+  static final class SeedError extends RuntimeException {
+    SeedError(String msg) { super(msg, null, false, false); }
+  }
   static final class CompileError extends RuntimeException {
     final int line, col;
     CompileError(String msg, int line, int col) { super(msg, null, false, false); this.line = line; this.col = col; }
@@ -38,9 +45,14 @@ public final class IndigentVM {
 
   // ===================================================================== seeds
   static final class TypeD { String k, unit; int elem = -1; String name; String[] fieldNames; int[] fieldTypes; }
-  static final class Fn { String name, shortName, kind; int params, slots; int[] code, lines; String[] names; }
+  static final class Fn { String name, shortName, kind; int params, slots, ret; int[] code, lines, ptypes; String[] names; }
   static final class Seed { TypeD[] types; Object[] consts; Fn[] fns; }
-  static final int SEED_VERSION = 1, MAX_DEPTH = 10000;
+  static final int SEED_VERSION = 2, MAX_DEPTH = 10000;
+  // Limits that keep a hostile program or seed from exhausting the host. The same numbers are in indigent.js.
+  static final int MAX_TEXT = 16777216, MAX_LIST = 16777216, MAX_NEST = 1000;
+  static final long MAX_ALLOC = 536870912L;
+  static final int L_TYPES = 65536, L_CONSTS = 1048576, L_FNS = 65536, L_CODE = 4194304, L_TOTAL = 16777216,
+    L_SLOTS = 65535, L_PARAMS = 255, L_STACK = 4096;
 
   static final String[] OPS = { "HALT", "CONST", "INT", "POP", "DUP", "DUP2", "LOAD", "STORE", "GETF", "SETF", "GETI", "SETI", "LEN", "SLICE",
     "ADDI", "SUBI", "MULI", "DIVI", "MODI", "NEGI", "ADDR", "SUBR", "MULR", "DIVR", "MODR", "NEGR",
@@ -48,7 +60,7 @@ public final class IndigentVM {
     "CALL", "RET", "RETV", "CALLB", "STR", "STRN", "LIST", "MAKE", "COPY", "SETALL", "FILL",
     "SAY", "WRITE", "TOINT", "PARSEI", "PARSER", "FAIL", "STEPCHK", "RANGETEST" };
   static final int[] ARITY = { 0, 1, 1, 0, 0, 0, 1, 1, 1, 1, 0, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 2, 0, 0, 3, 1, 1, 1, 2, 1, 0, 1, 0, 0, 0, 0, 0, 2, 0, 4 };
+    0, 0, 0, 0, 0, 0, 0, 1, 1, 0, 1, 1, 1, 1, 1, 2, 0, 0, 3, 1, 1, 2, 2, 1, 0, 1, 0, 0, 0, 0, 0, 2, 0, 4 };
   static final int HALT = 0, CONST = 1, INT = 2, POP = 3, DUP = 4, DUP2 = 5, LOAD = 6, STORE = 7, GETF = 8, SETF = 9, GETI = 10, SETI = 11,
     LEN = 12, SLICE = 13, ADDI = 14, SUBI = 15, MULI = 16, DIVI = 17, MODI = 18, NEGI = 19, ADDR = 20, SUBR = 21, MULR = 22, DIVR = 23,
     MODR = 24, NEGR = 25, CONCAT = 26, LT = 27, LE = 28, GT = 29, GE = 30, EQ = 31, NE = 32, EQD = 33, NED = 34, NOT = 35, JMP = 36,
@@ -59,7 +71,7 @@ public final class IndigentVM {
     "s.repeat", "s.split", "l.has", "l.find", "l.join", "l.add", "l.insert", "l.remove", "l.pop", "l.clear", "l.reversed", "l.sorted",
     "l.sumi", "l.sumr", "l.min", "l.max" };
 
-  // ---- a small JSON reader, enough for seeds
+  // ---- a strict JSON reader for seeds; anything malformed is an error
   static final class Json {
     final String s; int i;
     Json(String s) { this.s = s; }
@@ -72,117 +84,490 @@ public final class IndigentVM {
       return v;
     }
     void ws() { while (i < s.length() && " \t\n\r".indexOf(s.charAt(i)) >= 0) i++; }
+    char at() { if (i >= s.length()) throw new IllegalArgumentException("the seed ends too soon"); return s.charAt(i); }
+    void word(String w) { if (!s.startsWith(w, i)) throw new IllegalArgumentException("bad word"); i += w.length(); }
     Object value() {
-      char c = s.charAt(i);
+      char c = at();
       switch (c) {
         case '{': return obj();
         case '[': return arr();
         case '"': return str();
-        case 't': i += 4; return Boolean.TRUE;
-        case 'f': i += 5; return Boolean.FALSE;
-        case 'n': i += 4; return null;
+        case 't': word("true"); return Boolean.TRUE;
+        case 'f': word("false"); return Boolean.FALSE;
+        case 'n': word("null"); return null;
         default: return num();
       }
     }
     Map<String, Object> obj() {
       Map<String, Object> m = new LinkedHashMap<>();
       i++; ws();
-      if (s.charAt(i) == '}') { i++; return m; }
+      if (at() == '}') { i++; return m; }
       for (;;) {
-        ws(); String k = str(); ws(); i++; ws();
+        ws();
+        if (at() != '"') throw new IllegalArgumentException("expected a key");
+        String k = str(); ws();
+        if (at() != ':') throw new IllegalArgumentException("expected :");
+        i++; ws();
         m.put(k, value()); ws();
-        if (s.charAt(i++) == '}') return m;
+        char c = at(); i++;
+        if (c == '}') return m;
+        if (c != ',') throw new IllegalArgumentException("expected , or }");
       }
     }
     List<Object> arr() {
       List<Object> a = new ArrayList<>();
       i++; ws();
-      if (s.charAt(i) == ']') { i++; return a; }
+      if (at() == ']') { i++; return a; }
       for (;;) {
         ws(); a.add(value()); ws();
-        if (s.charAt(i++) == ']') return a;
+        char c = at(); i++;
+        if (c == ']') return a;
+        if (c != ',') throw new IllegalArgumentException("expected , or ]");
       }
     }
     String str() {
       i++;
       StringBuilder b = new StringBuilder();
       for (;;) {
-        char c = s.charAt(i++);
+        char c = at(); i++;
         if (c == '"') return b.toString();
+        if (c < 0x20) throw new IllegalArgumentException("control character in text");
         if (c != '\\') { b.append(c); continue; }
-        char e = s.charAt(i++);
+        char e = at(); i++;
         switch (e) {
           case 'n': b.append('\n'); break;
           case 't': b.append('\t'); break;
           case 'r': b.append('\r'); break;
           case 'b': b.append('\b'); break;
           case 'f': b.append('\f'); break;
-          case 'u': b.append((char) Integer.parseInt(s.substring(i, i + 4), 16)); i += 4; break;
-          default: b.append(e);
+          case '"': case '\\': case '/': b.append(e); break;
+          case 'u': {
+            if (i + 4 > s.length()) throw new IllegalArgumentException("bad escape");
+            String h = s.substring(i, i + 4);
+            if (!h.matches("[0-9a-fA-F]{4}")) throw new IllegalArgumentException("bad escape");
+            b.append((char) Integer.parseInt(h, 16)); i += 4; break;
+          }
+          default: throw new IllegalArgumentException("bad escape");
         }
       }
     }
+    static final java.util.regex.Pattern NUM = java.util.regex.Pattern.compile("-?(0|[1-9][0-9]*)(\\.[0-9]+)?([eE][+-]?[0-9]+)?");
     Double num() {
       int st = i;
       while (i < s.length() && "+-0123456789.eE".indexOf(s.charAt(i)) >= 0) i++;
-      return Double.valueOf(s.substring(st, i));
+      String t = s.substring(st, i);
+      if (!NUM.matcher(t).matches()) throw new IllegalArgumentException("bad number");
+      return Double.valueOf(t);
     }
   }
 
+  // parses seed text without letting it build anything but plain data
+  static Object parseSeed(String text) {
+    if (text.length() > 268435456) throw new SeedError("this seed is too big");
+    int d = 0;
+    boolean in = false;
+    for (int i = 0; i < text.length(); i++) {
+      char ch = text.charAt(i);
+      if (in) { if (ch == '\\') i++; else if (ch == '"') in = false; continue; }
+      if (ch == '"') in = true;
+      else if (ch == '[' || ch == '{') { if (++d > 32) throw new SeedError("this seed is nested too deeply"); }
+      else if (ch == ']' || ch == '}') d--;
+    }
+    try { return Json.parse(text); } catch (RuntimeException e) { throw new SeedError("this isn't a readable Indigent seed"); }
+  }
+  static Seed loadSeed(String text) { return verify(parseSeed(text)); }
+
+  // ===================================================================== the seed verifier
+  // A seed may come from anywhere, so nothing in it is trusted. Before a seed runs, verify() checks
+  // its whole structure and then follows every path through every function, tracking the kind of
+  // value in each stack position and slot: I tal, R dek, B vis, T ser, N nothing, L(x) a list of x,
+  // Sn the kel of type n. A seed that could misuse a value, read outside its slots, stack, constants
+  // or types, jump into the middle of an instruction, or run past its end is refused. The rules and
+  // messages are the same as verify() in indigent.js, so both VMs refuse the same seeds.
+  static boolean whole(Object x) { if (!(x instanceof Double)) return false; double v = (Double) x; return !Double.isInfinite(v) && v == Math.rint(v); }
+  static int iv(Object x) { return (int) (double) (Double) x; }
+  static boolean numr(String r) { return "I".equals(r) || "R".equals(r); }
+  static boolean fits(String v, String w) { return v.equals(w) || ("I".equals(v) && "R".equals(w)); }
+  static String lub(String a, String b) { return a.equals(b) ? a : numr(a) && numr(b) ? "R" : null; }
+  static boolean isListR(String r) { return r.startsWith("L("); }
+  static String elemOf(String r) { return r.substring(2, r.length() - 1); }
+  static SeedError broken(String m) { return new SeedError("this seed is broken: " + m); }
   @SuppressWarnings("unchecked")
-  static Seed loadSeed(String text) {
-    Object o;
-    try { o = Json.parse(text); } catch (RuntimeException e) { throw new IllegalArgumentException("this isn't a readable Indigent seed"); }
-    if (!(o instanceof Map) || !"indigent-seed".equals(((Map<String, Object>) o).get("magic"))) throw new IllegalArgumentException("this isn't a Indigent seed");
-    Map<String, Object> m = (Map<String, Object>) o;
-    int version = ((Double) m.get("version")).intValue();
-    if (version != SEED_VERSION) throw new IllegalArgumentException("this seed is version " + version + "; this VM runs version " + SEED_VERSION);
-    Seed seed = new Seed();
-    List<Object> types = (List<Object>) m.get("types");
-    seed.types = new TypeD[types.size()];
-    for (int i = 0; i < types.size(); i++) {
-      Map<String, Object> t = (Map<String, Object>) types.get(i);
-      TypeD d = new TypeD();
-      d.k = (String) t.get("k");
-      d.unit = (String) t.get("unit");
-      if (t.containsKey("elem")) d.elem = ((Double) t.get("elem")).intValue();
-      if ("shape".equals(d.k)) {
-        d.name = (String) t.get("name");
-        List<Object> fs = (List<Object>) t.get("fields");
-        d.fieldNames = new String[fs.size()];
-        d.fieldTypes = new int[fs.size()];
+  static String jsStr(Object v) {
+    if (v == null) return "null";
+    if (v instanceof Double) return n((Double) v);
+    if (v instanceof List) {
+      StringBuilder b = new StringBuilder();
+      List<Object> xs = (List<Object>) v;
+      for (int i = 0; i < xs.size(); i++) { if (i > 0) b.append(','); if (xs.get(i) != null) b.append(jsStr(xs.get(i))); }
+      return b.toString();
+    }
+    if (v instanceof Map) return "[object Object]";
+    return String.valueOf(v);
+  }
+
+  @SuppressWarnings("unchecked")
+  static Seed verify(Object raw) {
+    if (!(raw instanceof Map)) throw new SeedError("this isn't an Indigent seed");
+    Map<String, Object> m = (Map<String, Object>) raw;
+    if (!"indigent-seed".equals(m.get("magic"))) throw new SeedError("this isn't an Indigent seed");
+    Object ver = m.get("version");
+    if (!(ver instanceof Double) || (Double) ver != SEED_VERSION) {
+      String vs = m.containsKey("version") ? jsStr(ver) : "undefined";
+      throw new SeedError("this seed is version " + cut(vs, 20) + "; this VM runs version " + SEED_VERSION + " — rebuild it from its source");
+    }
+    Object t0 = m.get("types"), c0 = m.get("consts"), f0 = m.get("fns");
+    if (!(t0 instanceof List) || !(c0 instanceof List) || !(f0 instanceof List)) throw broken("types, consts and fns must be lists");
+    List<Object> types0 = (List<Object>) t0, consts0 = (List<Object>) c0, fns0 = (List<Object>) f0;
+    if (types0.size() > L_TYPES || consts0.size() > L_CONSTS || fns0.size() > L_FNS) throw broken("it is too big");
+    if (fns0.isEmpty()) throw broken("it has no functions");
+
+    // ---- types
+    final int nT = types0.size();
+    java.util.function.Predicate<Object> isT = x -> whole(x) && (Double) x >= 0 && (Double) x < nT;
+    TypeD[] types = new TypeD[nT];
+    for (int i = 0; i < nT; i++) {
+      Object o = types0.get(i);
+      if (!(o instanceof Map)) throw broken("type " + i + " isn't a type");
+      Map<String, Object> d = (Map<String, Object>) o;
+      Object k = d.get("k");
+      TypeD t = new TypeD();
+      if ("int".equals(k) || "real".equals(k)) {
+        t.k = (String) k;
+        if (d.containsKey("unit")) {
+          Object u = d.get("unit");
+          if (!(u instanceof String) || ((String) u).length() > 200) throw broken("type " + i + " has a bad unit");
+          t.unit = (String) u;
+        }
+      } else if ("bool".equals(k) || "text".equals(k) || "nothing".equals(k)) t.k = (String) k;
+      else if ("list".equals(k)) {
+        Object e = d.get("elem");
+        if (!isT.test(e)) throw broken("type " + i + " has a bad item type");
+        t.k = "list"; t.elem = iv(e);
+      } else if ("shape".equals(k)) {
+        Object name = d.get("name"), fields = d.get("fields");
+        if (!(name instanceof String) || ((String) name).length() > 200 || !(fields instanceof List) || ((List<Object>) fields).size() > 4096) throw broken("type " + i + " is a bad kel");
+        List<Object> fs = (List<Object>) fields;
+        t.k = "shape"; t.name = (String) name; t.fieldNames = new String[fs.size()]; t.fieldTypes = new int[fs.size()];
         for (int f = 0; f < fs.size(); f++) {
-          List<Object> pair = (List<Object>) fs.get(f);
-          d.fieldNames[f] = (String) pair.get(0);
-          d.fieldTypes[f] = ((Double) pair.get(1)).intValue();
+          Object fo = fs.get(f);
+          if (!(fo instanceof List) || ((List<Object>) fo).size() != 2) throw broken("type " + i + " has a bad field");
+          List<Object> pair = (List<Object>) fo;
+          if (!(pair.get(0) instanceof String) || ((String) pair.get(0)).length() > 200 || !isT.test(pair.get(1))) throw broken("type " + i + " has a bad field");
+          t.fieldNames[f] = (String) pair.get(0); t.fieldTypes[f] = iv(pair.get(1));
+        }
+      } else throw broken("type " + i + " has an unknown kind");
+      types[i] = t;
+    }
+    // A kel may hold a list of itself (a tree), but no kel may hold itself directly, and no list
+    // may be a list of itself: such values would be infinitely big.
+    for (String kind : new String[] { "shape", "list" }) {
+      byte[] st = new byte[nT];
+      for (int s0 = 0; s0 < nT; s0++) {
+        ArrayDeque<int[]> stack = new ArrayDeque<>();
+        if (enterT(s0, types, st, stack)) {
+          while (!stack.isEmpty()) {
+            int[] top = stack.peekLast();
+            int[] edges = edgesOf(types[top[0]], kind);
+            if (top[1] < edges.length) enterT(edges[top[1]++], types, st, stack);
+            else { st[top[0]] = 2; stack.pollLast(); }
+          }
         }
       }
-      seed.types[i] = d;
     }
-    seed.consts = ((List<Object>) m.get("consts")).toArray();
-    List<Object> fns = (List<Object>) m.get("fns");
-    seed.fns = new Fn[fns.size()];
-    for (int i = 0; i < fns.size(); i++) {
-      Map<String, Object> f = (Map<String, Object>) fns.get(i);
+    // lists of lists may nest at most 64 deep
+    int[] ld = new int[nT];
+    for (int i = 0; i < nT; i++) {
+      ArrayList<Integer> chain = new ArrayList<>();
+      int j = i;
+      while ("list".equals(types[j].k) && ld[j] == 0) { chain.add(j); j = types[j].elem; }
+      int dd = "list".equals(types[j].k) ? ld[j] : 0;
+      for (int c = chain.size() - 1; c >= 0; c--) ld[chain.get(c)] = ++dd;
+      if (ld[i] > 64) throw broken("type " + i + " is nested too deeply");
+    }
+    for (int i = 0; i < nT; i++) {
+      TypeD d = types[i];
+      int[] inner = "list".equals(d.k) ? new int[] { d.elem } : "shape".equals(d.k) ? d.fieldTypes : new int[0];
+      for (int j : inner) if ("nothing".equals(types[j].k)) throw broken("type " + i + " holds nothing");
+    }
+    String[] REP = new String[nT];
+    for (int i = 0; i < nT; i++) rep(types, REP, i);
+
+    // ---- constants
+    Object[] consts = new Object[consts0.size()];
+    String[] CR = new String[consts.length];
+    for (int i = 0; i < consts.length; i++) {
+      Object c = consts0.get(i);
+      if (c instanceof Double && !((Double) c).isInfinite() && !((Double) c).isNaN()) CR[i] = "R";
+      else if (c instanceof String) CR[i] = "T";
+      else if (c instanceof Boolean) CR[i] = "B";
+      else throw broken("constant " + i + " isn't a number, text or ya/nai");
+      consts[i] = c;
+    }
+
+    // ---- functions
+    long total = 0;
+    Fn[] fns = new Fn[fns0.size()];
+    for (int fi = 0; fi < fns.length; fi++) {
+      Object fo = fns0.get(fi);
+      if (!(fo instanceof Map)) throw broken("function " + fi + " isn't a function");
+      Map<String, Object> f = (Map<String, Object>) fo;
+      Object name = f.get("name"), shrt = f.get("short"), kind = f.get("kind"), params = f.get("params"), slots = f.get("slots");
+      Object code = f.get("code"), lines = f.get("lines"), names = f.get("names"), ptypes = f.get("ptypes"), ret = f.get("ret");
+      if (!(name instanceof String) || !(shrt instanceof String) || ((String) name).length() > 400 || ((String) shrt).length() > 400) throw broken("function " + fi + " has a bad name");
+      if (!Arrays.asList("main", "fn", "method", "init").contains(kind)) throw broken("function " + fi + " has an unknown kind");
+      if (!whole(params) || (Double) params < 0 || (Double) params > L_PARAMS) throw broken("function " + fi + " has a bad parameter count");
+      if (!whole(slots) || (Double) slots < (Double) params || (Double) slots > L_SLOTS) throw broken("function " + fi + " has a bad slot count");
+      if (!(code instanceof List) || ((List<Object>) code).isEmpty() || ((List<Object>) code).size() > L_CODE) throw broken("function " + fi + " has bad code");
+      List<Object> cl = (List<Object>) code;
+      if (!(lines instanceof List) || ((List<Object>) lines).size() != cl.size()) throw broken("function " + fi + " has bad line numbers");
+      int np = iv(params), ns = iv(slots);
+      boolean namesOk = names instanceof List && ((List<Object>) names).size() == ns;
+      if (namesOk) for (Object o : (List<Object>) names) if (!(o instanceof String) || ((String) o).length() > 400) namesOk = false;
+      if (!namesOk) throw broken("function " + fi + " has bad slot names");
+      boolean ptOk = ptypes instanceof List && ((List<Object>) ptypes).size() == np;
+      if (ptOk) for (Object o : (List<Object>) ptypes) if (!isT.test(o)) ptOk = false;
+      if (!ptOk) throw broken("function " + fi + " has bad parameter types");
+      if (!isT.test(ret)) throw broken("function " + fi + " has a bad result type");
       Fn fn = new Fn();
-      fn.name = (String) f.get("name");
-      fn.shortName = (String) f.get("short");
-      fn.kind = (String) f.get("kind");
-      fn.params = ((Double) f.get("params")).intValue();
-      fn.slots = ((Double) f.get("slots")).intValue();
-      fn.code = ints((List<Object>) f.get("code"));
-      fn.lines = ints((List<Object>) f.get("lines"));
-      List<Object> names = (List<Object>) f.get("names");
-      fn.names = names.toArray(new String[0]);
-      seed.fns[i] = fn;
+      fn.ptypes = new int[np];
+      for (int i = 0; i < np; i++) fn.ptypes[i] = iv(((List<Object>) ptypes).get(i));
+      for (int t : fn.ptypes) if ("nothing".equals(types[t].k)) throw broken("function " + fi + " takes nothing as a value");
+      fn.code = new int[cl.size()];
+      for (int i = 0; i < cl.size(); i++) {
+        Object x = cl.get(i);
+        if (!whole(x) || (Double) x < -2147483648.0 || (Double) x > 2147483647.0) throw broken("function " + fi + " has code that isn't whole numbers");
+        fn.code[i] = iv(x);
+      }
+      List<Object> ll = (List<Object>) lines;
+      fn.lines = new int[ll.size()];
+      for (int i = 0; i < ll.size(); i++) {
+        Object x = ll.get(i);
+        if (!whole(x) || (Double) x < 0 || (Double) x > 2147483647.0) throw broken("function " + fi + " has bad line numbers");
+        fn.lines[i] = iv(x);
+      }
+      total += fn.code.length;
+      if (total > L_TOTAL) throw broken("it has too much code");
+      fn.name = (String) name; fn.shortName = (String) shrt; fn.kind = (String) kind; fn.params = np; fn.slots = ns; fn.ret = iv(ret);
+      fn.names = ((List<Object>) names).toArray(new String[0]);
+      fns[fi] = fn;
     }
+    if (!"main".equals(fns[0].kind) || fns[0].params != 0 || !"nothing".equals(types[fns[0].ret].k)) throw broken("function 0 must be the top level");
+    for (Fn f : fns) verifyCode(f, fns, types, REP, consts, CR);
+    Seed seed = new Seed();
+    seed.types = types; seed.consts = consts; seed.fns = fns;
     return seed;
   }
-  static int[] ints(List<Object> xs) {
-    int[] r = new int[xs.size()];
-    for (int i = 0; i < r.length; i++) r[i] = ((Double) xs.get(i)).intValue();
-    return r;
+  static boolean enterT(int i, TypeD[] types, byte[] st, ArrayDeque<int[]> stack) {
+    if (st[i] == 2) return false;
+    if (st[i] == 1) throw broken("type " + i + " contains itself");
+    st[i] = 1;
+    stack.addLast(new int[] { i, 0 });
+    return true;
   }
+  static int[] edgesOf(TypeD d, String kind) {
+    if (!kind.equals(d.k)) return new int[0];
+    return "list".equals(kind) ? new int[] { d.elem } : d.fieldTypes;
+  }
+  static String rep(TypeD[] types, String[] REP, int i) {
+    if (REP[i] != null) return REP[i];
+    TypeD d = types[i];
+    String r;
+    switch (d.k) {
+      case "list": r = "L(" + rep(types, REP, d.elem) + ")"; break;
+      case "shape": r = "S" + i; break;
+      case "int": r = "I"; break;
+      case "real": r = "R"; break;
+      case "bool": r = "B"; break;
+      case "text": r = "T"; break;
+      default: r = "N";
+    }
+    return REP[i] = r;
+  }
+
+  static final class VState { ArrayList<String> s; String[] l; VState(ArrayList<String> s, String[] l) { this.s = s; this.l = l; } }
+  static final Map<String, Integer> BNEED = new HashMap<>();
+  static final Map<String, String[]> BSIG = new HashMap<>();
+  static {
+    String[] two = { "math.pow", "math.maxi", "math.mini", "math.maxr", "math.minr", "s.has", "s.starts", "s.ends", "s.find", "s.repeat", "s.split",
+      "l.has", "l.find", "l.join", "l.add", "l.remove" };
+    for (String b : two) BNEED.put(b, 2);
+    BNEED.put("io.input", 0); BNEED.put("s.replace", 3); BNEED.put("l.insert", 3);
+    // name, result, then each value: "n" means any number
+    String[][] sig = { { "io.input", "T" }, { "math.sqrt", "R", "n" }, { "math.floor", "R", "n" }, { "math.ceil", "R", "n" }, { "math.round", "R", "n" },
+      { "math.pow", "R", "n", "n" }, { "math.absi", "I", "I" }, { "math.absr", "R", "n" }, { "math.maxi", "I", "I", "I" }, { "math.mini", "I", "I", "I" },
+      { "math.maxr", "R", "n", "n" }, { "math.minr", "R", "n", "n" }, { "s.upper", "T", "T" }, { "s.lower", "T", "T" }, { "s.trim", "T", "T" },
+      { "s.has", "B", "T", "T" }, { "s.starts", "B", "T", "T" }, { "s.ends", "B", "T", "T" }, { "s.find", "I", "T", "T" },
+      { "s.replace", "T", "T", "T", "T" }, { "s.repeat", "T", "T", "I" }, { "s.split", "L(T)", "T", "T" } };
+    for (String[] x : sig) BSIG.put(x[0], x);
+  }
+
+  static void verifyCode(Fn f, Fn[] fns, TypeD[] types, String[] REP, Object[] consts, String[] CR) {
+    final int[] code = f.code;
+    final int n = code.length;
+    final String where0 = "in " + (f.name.length() > 60 ? f.name.substring(0, 60) : f.name) + ", at ";
+    boolean[] start = new boolean[n];
+    for (int pc = 0; pc < n;) {
+      int op = code[pc];
+      if (op < 0 || op >= ARITY.length) throw broken(where0 + pc + ": unknown instruction " + op);
+      if (pc + ARITY[op] > n - 1) throw broken(where0 + pc + ": an instruction is cut off");
+      start[pc] = true;
+      pc += 1 + ARITY[op];
+    }
+    final String retR = REP[f.ret];
+    VState[] states = new VState[n];
+    ArrayList<Integer> work = new ArrayList<>();
+    String[] l0 = new String[f.slots];
+    for (int i = 0; i < f.ptypes.length; i++) l0[i] = REP[f.ptypes[i]];
+    enterV(0, new VState(new ArrayList<>(), l0), 0, states, work, start, where0);
+    while (!work.isEmpty()) {
+      final int pc = work.remove(work.size() - 1);
+      VState st = new VState(new ArrayList<>(states[pc].s), states[pc].l.clone());
+      int op = code[pc];
+      int a = pc + 1 < n ? code[pc + 1] : 0, b = pc + 2 < n ? code[pc + 2] : 0, c = pc + 3 < n ? code[pc + 3] : 0;
+      String w = where0 + pc + ": ";
+      int next = pc + 1 + ARITY[op];
+      boolean falls = true;
+      switch (op) {
+        case HALT: falls = false; break;
+        case CONST: if (a < 0 || a >= consts.length) throw broken(w + "constant " + a + " doesn't exist"); push(st, CR[a], w); break;
+        case INT: push(st, "I", w); break;
+        case POP: pop(st, w); break;
+        case DUP: { String v = pop(st, w); push(st, v, w); push(st, v, w); break; }
+        case DUP2: { String y = pop(st, w), x = pop(st, w); push(st, x, w); push(st, y, w); push(st, x, w); push(st, y, w); break; }
+        case LOAD: { String v = st.l[slot(f, a, w)]; if (v == null) throw broken(w + "slot " + a + " may be read before it is given a value"); push(st, v, w); break; }
+        case STORE: { int sl = slot(f, a, w); st.l[sl] = pop(st, w); break; }
+        case GETF: { TypeD d = shape(types, pop(st, w), w); if (a < 0 || a >= d.fieldTypes.length) throw broken(w + "field " + a + " doesn't exist"); push(st, REP[d.fieldTypes[a]], w); break; }
+        case SETF: {
+          String v = pop(st, w); TypeD d = shape(types, pop(st, w), w);
+          if (a < 0 || a >= d.fieldTypes.length) throw broken(w + "field " + a + " doesn't exist");
+          if (!fits(v, REP[d.fieldTypes[a]])) throw broken(w + "a field gets the wrong kind of value");
+          break;
+        }
+        case GETI: { want(st, "I", w); String o = pop(st, w); if ("T".equals(o)) push(st, "T", w); else if (isListR(o)) push(st, elemOf(o), w); else throw broken(w + "can't index " + o); break; }
+        case SETI: { String v = pop(st, w); want(st, "I", w); String o = pop(st, w); if (!isListR(o) || !fits(v, elemOf(o))) throw broken(w + "a list item gets the wrong kind of value"); break; }
+        case LEN: { String o = pop(st, w); if (!"T".equals(o) && !isListR(o)) throw broken(w + o + " has no size"); push(st, "I", w); break; }
+        case SLICE: { want(st, "I", w); want(st, "I", w); String o = pop(st, w); typ(b, types, w); if (!"T".equals(o) && !(isListR(o) && REP[b].equals(o))) throw broken(w + "a slice's type doesn't match its value"); push(st, o, w); break; }
+        case ADDI: case SUBI: case MULI: case DIVI: case MODI: want(st, "I", w); want(st, "I", w); push(st, "I", w); break;
+        case NEGI: want(st, "I", w); push(st, "I", w); break;
+        case ADDR: case SUBR: case MULR: case DIVR: case MODR: num(st, w); num(st, w); push(st, "R", w); break;
+        case NEGR: num(st, w); push(st, "R", w); break;
+        case CONCAT: want(st, "T", w); want(st, "T", w); push(st, "T", w); break;
+        case LT: case LE: case GT: case GE: { String y = pop(st, w), x = pop(st, w); if (!((numr(x) && numr(y)) || ("T".equals(x) && "T".equals(y)))) throw broken(w + "can't order " + x + " and " + y); push(st, "B", w); break; }
+        case EQ: case NE: { String y = pop(st, w), x = pop(st, w); if (!((numr(x) && numr(y)) || (x.equals(y) && ("T".equals(x) || "B".equals(x))))) throw broken(w + "can't compare " + x + " and " + y); push(st, "B", w); break; }
+        case EQD: case NED: { String r = REP[typ(a, types, w)]; if ("N".equals(r)) throw broken(w + "can't compare nothing"); want(st, r, w); want(st, r, w); push(st, "B", w); break; }
+        case NOT: want(st, "B", w); push(st, "B", w); break;
+        case JMP: enterV(a, st, pc, states, work, start, where0); falls = false; break;
+        case JF: case JT: want(st, "B", w); enterV(a, st, pc, states, work, start, where0); break;
+        case JFK: case JTK: { String v = pop(st, w); if (!"B".equals(v)) throw broken(w + "expected ya or nai"); st.s.add("B"); enterV(a, st, pc, states, work, start, where0); st.s.remove(st.s.size() - 1); break; }
+        case CALL: {
+          if (a < 0 || a >= fns.length) throw broken(w + "function " + a + " doesn't exist");
+          Fn g = fns[a];
+          if (b != g.params) throw broken(w + (g.name.length() > 60 ? g.name.substring(0, 60) : g.name) + " takes " + g.params + " values, not " + b);
+          for (int i = g.params - 1; i >= 0; i--) want(st, REP[g.ptypes[i]], w);
+          if (!"N".equals(REP[g.ret])) push(st, REP[g.ret], w);
+          break;
+        }
+        case RET: if (!"N".equals(retR)) throw broken(w + "this function must give back a value"); falls = false; break;
+        case RETV: if ("N".equals(retR)) throw broken(w + "this function gives back nothing"); want(st, retR, w); falls = false; break;
+        case CALLB: {
+          if (a < 0 || a >= BUILTINS.length) throw broken(w + "built-in " + a + " doesn't exist");
+          String nm = BUILTINS[a];
+          int k = b, et = c;
+          if (et != -1) typ(et, types, w);
+          int need = BNEED.getOrDefault(nm, 1);
+          if (k != need) throw broken(w + nm + " takes " + need + " values, not " + k);
+          if (nm.startsWith("l.")) {
+            String[] args = new String[k];
+            for (int i = k - 1; i >= 0; i--) args[i] = pop(st, w);
+            String L = args[0];
+            if (!isListR(L)) throw broken(w + nm + " needs a list");
+            String e = elemOf(L);
+            if (et == -1 || !REP[et].equals(e)) throw broken(w + nm + " is told the wrong item type");
+            String res;
+            switch (nm) {
+              case "l.has": if (!fits(args[1], e)) throw broken(w + "wrong kind of item"); res = "B"; break;
+              case "l.find": if (!fits(args[1], e)) throw broken(w + "wrong kind of item"); res = "I"; break;
+              case "l.join": if (!"T".equals(args[1])) throw broken(w + "join needs text"); res = "T"; break;
+              case "l.add": if (!fits(args[1], e)) throw broken(w + "wrong kind of item"); res = null; break;
+              case "l.insert": if (!"I".equals(args[1]) || !fits(args[2], e)) throw broken(w + "wrong kind of item"); res = null; break;
+              case "l.remove": if (!"I".equals(args[1])) throw broken(w + "a position must be tal"); res = null; break;
+              case "l.pop": res = e; break;
+              case "l.clear": res = null; break;
+              case "l.reversed": res = L; break;
+              case "l.sorted": if (!(numr(e) || "T".equals(e))) throw broken(w + "only numbers and text can be sorted"); res = L; break;
+              case "l.sumi": if (!"I".equals(e)) throw broken(w + "sumi needs tal items"); res = "I"; break;
+              case "l.sumr": if (!numr(e)) throw broken(w + "sum needs numbers"); res = "R"; break;
+              case "l.min": if (!numr(e)) throw broken(w + "min needs numbers"); res = e; break;
+              default: if (!numr(e)) throw broken(w + "max needs numbers"); res = e; break;
+            }
+            if (res != null) push(st, res, w);
+          } else {
+            String[] sig = BSIG.get(nm);
+            for (int i = sig.length - 1; i >= 2; i--) { if ("n".equals(sig[i])) num(st, w); else want(st, sig[i], w); }
+            push(st, sig[1], w);
+          }
+          break;
+        }
+        case STR: case STRN: { String r = REP[typ(a, types, w)]; if ("N".equals(r)) throw broken(w + "can't show nothing"); want(st, r, w); push(st, "T", w); break; }
+        case LIST: {
+          String r = REP[typ(b, types, w)];
+          if (!isListR(r)) throw broken(w + "LIST needs a list type");
+          if (a < 0 || a > st.s.size()) throw broken(w + "LIST takes more items than the stack has");
+          for (int i = 0; i < a; i++) want(st, elemOf(r), w);
+          push(st, r, w);
+          break;
+        }
+        case MAKE: {
+          TypeD d = types[typ(a, types, w)];
+          if (!"shape".equals(d.k) || b != d.fieldTypes.length) throw broken(w + "MAKE needs a kel and its field count");
+          for (int i = d.fieldTypes.length - 1; i >= 0; i--) want(st, REP[d.fieldTypes[i]], w);
+          push(st, REP[a], w);
+          break;
+        }
+        case COPY: { String r = REP[typ(a, types, w)], v = pop(st, w); if (!fits(v, r)) throw broken(w + "COPY is told the wrong type"); push(st, v, w); break; }
+        case SETALL: { String v = pop(st, w), o = pop(st, w); if (v.charAt(0) != 'S' || !v.equals(o)) throw broken(w + "SETALL needs two of the same kel"); break; }
+        case FILL: { String r = REP[typ(a, types, w)]; if ("N".equals(r)) throw broken(w + "can't fill with nothing"); want(st, r, w); want(st, "I", w); push(st, "L(" + r + ")", w); break; }
+        case SAY: case WRITE: want(st, "T", w); break;
+        case TOINT: num(st, w); push(st, "I", w); break;
+        case PARSEI: want(st, "T", w); push(st, "I", w); break;
+        case PARSER: want(st, "T", w); push(st, "R", w); break;
+        case FAIL: if (a < 0 || a >= consts.length || !"T".equals(CR[a])) throw broken(w + "FAIL needs a kind written as text"); want(st, "T", w); falls = false; break;
+        case STEPCHK: want(st, "I", w); break;
+        case RANGETEST:
+          for (int x : new int[] { a, b, c }) { String v = st.l[slot(f, x, w)]; if (!"I".equals(v)) throw broken(w + "slot " + x + " must hold a tal here"); }
+          push(st, "B", w);
+          break;
+        default: throw broken(w + "unknown instruction " + op);
+      }
+      if (falls) { if (next >= n) throw broken(w + "the code can run past its end"); enterV(next, st, pc, states, work, start, where0); }
+    }
+  }
+  static void enterV(int pc, VState st, int from, VState[] states, ArrayList<Integer> work, boolean[] start, String where0) {
+    if (pc < 0 || pc >= states.length || !start[pc]) throw broken(where0 + from + ": a jump to " + pc + " doesn't land on an instruction");
+    VState old = states[pc];
+    if (old == null) { states[pc] = new VState(new ArrayList<>(st.s), st.l.clone()); work.add(pc); return; }
+    if (old.s.size() != st.s.size()) throw broken(where0 + pc + ": paths arrive with different stack heights");
+    boolean changed = false;
+    for (int i = 0; i < old.s.size(); i++) {
+      String m = lub(old.s.get(i), st.s.get(i));
+      if (m == null) throw broken(where0 + pc + ": paths arrive with different kinds of values on the stack");
+      if (!m.equals(old.s.get(i))) { old.s.set(i, m); changed = true; }
+    }
+    for (int i = 0; i < old.l.length; i++) {
+      if (old.l[i] == null) continue;
+      String m = st.l[i] == null ? null : lub(old.l[i], st.l[i]);
+      if (m == null || !m.equals(old.l[i])) { old.l[i] = m; changed = true; }
+    }
+    if (changed) work.add(pc);
+  }
+  static String pop(VState st, String w) { if (st.s.isEmpty()) throw broken(w + "the stack runs empty"); return st.s.remove(st.s.size() - 1); }
+  static void push(VState st, String v, String w) { st.s.add(v); if (st.s.size() > L_STACK) throw broken(w + "the stack grows too deep"); }
+  static String want(VState st, String r, String w) { String v = pop(st, w); if (!fits(v, r)) throw broken(w + "expected " + r + " but the stack has " + v); return v; }
+  static String num(VState st, String w) { String v = pop(st, w); if (!numr(v)) throw broken(w + "expected a number but the stack has " + v); return v; }
+  static int typ(int x, TypeD[] types, String w) { if (x < 0 || x >= types.length) throw broken(w + "type " + x + " doesn't exist"); return x; }
+  static int slot(Fn f, int x, String w) { if (x < 0 || x >= f.slots) throw broken(w + "slot " + x + " doesn't exist"); return x; }
+  static TypeD shape(TypeD[] types, String v, String w) { if (v.charAt(0) != 'S') throw broken(w + "expected a kel but the stack has " + v); return types[Integer.parseInt(v.substring(1))]; }
 
   // ===================================================================== formatting
   static String fmtDouble(double x) {
@@ -235,8 +620,13 @@ public final class IndigentVM {
       default: return d.k;
     }
   }
+  static IndigentError tooDeep() { return rt("ArgumentError", "this value holds itself, or is nested more than 1000 levels deep, so it can't be shown, compared or copied"); }
+  static IndigentError tooLong() { return rt("OutOfMemoryError", "this text would be too long (over 16777216 characters)"); }
+  static IndigentError listFull() { return rt("OutOfMemoryError", "this list would be too long (over 16777216 items)"); }
+  static String fmtV(TypeD[] types, int id, Object v, boolean nested) { return fmtV(types, id, v, nested, 0); }
   @SuppressWarnings("unchecked")
-  static String fmtV(TypeD[] types, int id, Object v, boolean nested) {
+  static String fmtV(TypeD[] types, int id, Object v, boolean nested, int depth) {
+    if (depth > MAX_NEST) throw tooDeep();
     TypeD d = types[id];
     switch (d.k) {
       case "int": return d.unit == null ? Long.toString((long) (double) (Double) v) : Long.toString((long) (double) (Double) v) + " " + d.unit;
@@ -246,7 +636,14 @@ public final class IndigentVM {
       case "list": {
         StringBuilder b = new StringBuilder("[");
         List<Object> xs = (List<Object>) v;
-        for (int i = 0; i < xs.size(); i++) { if (i > 0) b.append(", "); b.append(fmtV(types, d.elem, xs.get(i), true)); }
+        long n = 2;
+        for (int i = 0; i < xs.size(); i++) {
+          String p = fmtV(types, d.elem, xs.get(i), true, depth + 1);
+          n += p.length() + 2;
+          if (n > MAX_TEXT) throw tooLong();
+          if (i > 0) b.append(", ");
+          b.append(p);
+        }
         return b.append(']').toString();
       }
       case "shape": {
@@ -254,7 +651,7 @@ public final class IndigentVM {
         Object[] o = (Object[]) v;
         for (int i = 0; i < d.fieldNames.length; i++) {
           if (i > 0) b.append(", ");
-          b.append(d.fieldNames[i]).append(": ").append(fmtV(types, d.fieldTypes[i], o[i], true));
+          b.append(d.fieldNames[i]).append(": ").append(fmtV(types, d.fieldTypes[i], o[i], true, depth + 1));
         }
         return b.append(')').toString();
       }
@@ -268,37 +665,50 @@ public final class IndigentVM {
     for (int i = 0; i < o.length; i++) r[i] = copyV(types, d.fieldTypes[i], o[i]);
     return r;
   }
+  static Object cloneV(TypeD[] types, int id, Object v) { return cloneV(types, id, v, 0); }
   @SuppressWarnings("unchecked")
-  static Object cloneV(TypeD[] types, int id, Object v) {
+  static Object cloneV(TypeD[] types, int id, Object v, int depth) {
+    if (depth > MAX_NEST) throw tooDeep();
     TypeD d = types[id];
     if ("list".equals(d.k)) {
       List<Object> xs = (List<Object>) v, r = new ArrayList<>(xs.size());
-      for (Object x : xs) r.add(cloneV(types, d.elem, x));
+      for (Object x : xs) r.add(cloneV(types, d.elem, x, depth + 1));
       return r;
     }
     if ("shape".equals(d.k)) {
       Object[] o = (Object[]) v, r = new Object[o.length];
-      for (int i = 0; i < o.length; i++) r[i] = cloneV(types, d.fieldTypes[i], o[i]);
+      for (int i = 0; i < o.length; i++) r[i] = cloneV(types, d.fieldTypes[i], o[i], depth + 1);
       return r;
     }
     return v;
   }
+  static boolean eqV(TypeD[] types, int id, Object a, Object b) { return eqV(types, id, a, b, 0); }
   @SuppressWarnings("unchecked")
-  static boolean eqV(TypeD[] types, int id, Object a, Object b) {
+  static boolean eqV(TypeD[] types, int id, Object a, Object b, int depth) {
+    if (depth > MAX_NEST) throw tooDeep();
     TypeD d = types[id];
     if ("list".equals(d.k)) {
       if (a == b) return true;
       List<Object> x = (List<Object>) a, y = (List<Object>) b;
       if (x.size() != y.size()) return false;
-      for (int i = 0; i < x.size(); i++) if (!eqV(types, d.elem, x.get(i), y.get(i))) return false;
+      for (int i = 0; i < x.size(); i++) if (!eqV(types, d.elem, x.get(i), y.get(i), depth + 1)) return false;
       return true;
     }
     if ("shape".equals(d.k)) {
       Object[] x = (Object[]) a, y = (Object[]) b;
-      for (int i = 0; i < d.fieldTypes.length; i++) if (!eqV(types, d.fieldTypes[i], x[i], y[i])) return false;
+      for (int i = 0; i < d.fieldTypes.length; i++) if (!eqV(types, d.fieldTypes[i], x[i], y[i], depth + 1)) return false;
       return true;
     }
     return same(a, b);
+  }
+  // how many items v holds, counting nested lists and kels, stopping once past cap
+  @SuppressWarnings("unchecked")
+  static long cellsOf(TypeD[] types, int id, Object v, long cap, int depth) {
+    if (depth > MAX_NEST) throw tooDeep();
+    TypeD d = types[id];
+    if ("list".equals(d.k)) { List<Object> xs = (List<Object>) v; long n = xs.size(); for (int i = 0; i < xs.size() && n <= cap; i++) n += cellsOf(types, d.elem, xs.get(i), cap - n, depth + 1); return n; }
+    if ("shape".equals(d.k)) { Object[] o = (Object[]) v; long n = 1; for (int i = 0; i < d.fieldTypes.length && n <= cap; i++) n += cellsOf(types, d.fieldTypes[i], o[i], cap - n, depth + 1); return n; }
+    return 1;
   }
   static boolean same(Object a, Object b) {
     if (a instanceof Double) return (double) (Double) a == (double) (Double) b;
@@ -391,7 +801,9 @@ public final class IndigentVM {
   final Seed seed;
   final Consumer<String> out;
   final String input;
-  long steps;
+  long steps, alloc;
+  // counts what a run creates in bulk, so one program can't take all the host's memory
+  void spend(long k) { if ((alloc += k) > MAX_ALLOC) throw rt("OutOfMemoryError", "this program has made more than 536870912 characters and items — it ran out of memory"); }
 
   IndigentVM(Seed seed, Consumer<String> out, String input) { this.seed = seed; this.out = out; this.input = input == null ? "" : input; }
 
@@ -419,17 +831,24 @@ public final class IndigentVM {
       case 17: return ((String) a[0]).endsWith((String) a[1]);
       case 18: return (double) ((String) a[0]).indexOf((String) a[1]);
       case 19: {
-        if (((String) a[1]).isEmpty()) throw rt("ArgumentError", "can't replace empty text");
-        return ((String) a[0]).replace((String) a[1], (String) a[2]);
+        String s = (String) a[0], from = (String) a[1], to = (String) a[2];
+        if (from.isEmpty()) throw rt("ArgumentError", "can't replace empty text");
+        long hits = 0;
+        for (int at = s.indexOf(from); at >= 0; at = s.indexOf(from, at + from.length())) hits++;
+        long size = s.length() + hits * (to.length() - from.length());
+        if (size > MAX_TEXT) throw tooLong();
+        spend(size);
+        return s.replace(from, to);
       }
       case 20: {
         double k = (Double) a[1];
         String s = (String) a[0];
         if (k < 0) throw rt("ArgumentError", "can't repeat text " + n(k) + " times");
-        if (s.length() * k > 100000000) throw rt("OutOfMemoryError", "this text would be too long");
+        if (s.length() * k > MAX_TEXT) throw rt("OutOfMemoryError", "this text would be too long");
+        spend((long) (s.length() * k));
         return s.repeat((int) k);
       }
-      case 21: return split((String) a[0], (String) a[1]);
+      case 21: { List<Object> r = split((String) a[0], (String) a[1]); spend(r.size()); return r; }
       case 22: { for (Object x : (List<Object>) a[0]) if (eqV(types, t, x, a[1])) return true; return false; }
       case 23: {
         List<Object> xs = (List<Object>) a[0];
@@ -439,14 +858,24 @@ public final class IndigentVM {
       case 24: {
         StringBuilder b = new StringBuilder();
         List<Object> xs = (List<Object>) a[0];
-        for (int i = 0; i < xs.size(); i++) { if (i > 0) b.append((String) a[1]); b.append(fmtV(types, t, xs.get(i), false)); }
+        String sep = (String) a[1];
+        long size = 0;
+        for (int i = 0; i < xs.size(); i++) {
+          String p = fmtV(types, t, xs.get(i), false);
+          size += p.length() + sep.length();
+          if (size > MAX_TEXT) throw tooLong();
+          if (i > 0) b.append(sep);
+          b.append(p);
+        }
+        spend(size);
         return b.toString();
       }
-      case 25: ((List<Object>) a[0]).add(a[1]); return null;
+      case 25: { List<Object> xs = (List<Object>) a[0]; if (xs.size() >= MAX_LIST) throw listFull(); xs.add(a[1]); return null; }
       case 26: {
         List<Object> xs = (List<Object>) a[0];
         double at = (Double) a[1];
         if (at < 0 || at > xs.size()) throw rt("IndexError", "can't insert at " + n(at) + " in a list of size " + xs.size());
+        if (xs.size() >= MAX_LIST) throw listFull();
         xs.add((int) at, a[2]);
         return null;
       }
@@ -464,11 +893,13 @@ public final class IndigentVM {
       }
       case 29: ((List<Object>) a[0]).clear(); return null;
       case 30: {
-        List<Object> xs = (List<Object>) a[0], r = new ArrayList<>(xs.size());
+        List<Object> xs = (List<Object>) a[0];
+        spend(xs.size());
+        List<Object> r = new ArrayList<>(xs.size());
         for (int i = xs.size() - 1; i >= 0; i--) r.add(copyV(types, t, xs.get(i)));
         return r;
       }
-      case 31: { List<Object> r = new ArrayList<>((List<Object>) a[0]); r.sort(IndigentVM::cmp); return r; }
+      case 31: { spend(((List<Object>) a[0]).size()); List<Object> r = new ArrayList<>((List<Object>) a[0]); r.sort(IndigentVM::cmp); return r; }
       case 32: { double s = 0; for (Object x : (List<Object>) a[0]) s = chkI(s + (Double) x); return s; }
       case 33: { double s = 0; for (Object x : (List<Object>) a[0]) s += (Double) x; return s; }
       case 34: case 35: {
@@ -537,6 +968,7 @@ public final class IndigentVM {
             double end = code[pc + 1] != 0 ? b + 1 : b;
             int len = size(o);
             if (a < 0 || end > len || a > end) throw rt("IndexError", "slice " + n(a) + "..<" + n(end) + " is outside the " + what(o) + " (size " + len + ")");
+            spend((long) (end - a));
             if (o instanceof String) st[sp++] = ((String) o).substring((int) a, (int) end);
             else {
               TypeD d = types[code[pc + 2]];
@@ -567,7 +999,13 @@ public final class IndigentVM {
           case DIVR: { double b = (Double) st[--sp]; st[sp - 1] = (Double) st[sp - 1] / b; pc += 1; break; }
           case MODR: { double b = (Double) st[--sp]; st[sp - 1] = (Double) st[sp - 1] % b; pc += 1; break; }
           case NEGR: st[sp - 1] = -(Double) st[sp - 1]; pc += 1; break;
-          case CONCAT: { String b = (String) st[--sp]; st[sp - 1] = (String) st[sp - 1] + b; pc += 1; break; }
+          case CONCAT: {
+            String b = (String) st[--sp], a = (String) st[sp - 1];
+            long size = (long) a.length() + b.length();
+            if (size > MAX_TEXT) throw tooLong();
+            if (size > 64) spend(size);
+            st[sp - 1] = a + b; pc += 1; break;
+          }
           case LT: { Object b = st[--sp]; st[sp - 1] = less(st[sp - 1], b); pc += 1; break; }
           case LE: { Object b = st[--sp]; st[sp - 1] = !less(b, st[sp - 1]) && !isNaN(st[sp - 1], b); pc += 1; break; }
           case GT: { Object b = st[--sp]; st[sp - 1] = less(b, st[sp - 1]); pc += 1; break; }
@@ -612,15 +1050,18 @@ public final class IndigentVM {
             if (r != null) st[sp++] = r;
             pc += 4; break;
           }
-          case STR: st[sp - 1] = fmtV(types, code[pc + 1], st[sp - 1], false); pc += 2; break;
-          case STRN: st[sp - 1] = fmtV(types, code[pc + 1], st[sp - 1], true); pc += 2; break;
+          case STR: case STRN: {
+            String t = fmtV(types, code[pc + 1], st[sp - 1], code[pc] == STRN);
+            if (t.length() > 64) spend(t.length());
+            st[sp - 1] = t; pc += 2; break;
+          }
           case LIST: {
             int k = code[pc + 1];
             List<Object> xs = new ArrayList<>(Math.max(k, 4));
             for (int i = sp - k; i < sp; i++) xs.add(st[i]);
             sp -= k;
             st[sp++] = xs;
-            pc += 2; break;
+            pc += 3; break;
           }
           case MAKE: {
             int k = code[pc + 2];
@@ -636,7 +1077,10 @@ public final class IndigentVM {
             Object v = st[--sp];
             double k = (Double) st[--sp];
             if (k < 0) throw rt("ArgumentError", "can't fill a list with " + n(k) + " items");
-            if (k > 50000000) throw rt("OutOfMemoryError", "not enough memory for this list");
+            if (k > MAX_LIST) throw rt("OutOfMemoryError", "not enough memory for this list");
+            long each = cellsOf(types, code[pc + 1], v, MAX_ALLOC, 0);
+            if (k * each > MAX_ALLOC - alloc) throw rt("OutOfMemoryError", "not enough memory for this list");
+            spend((long) (k * each));
             List<Object> r = new ArrayList<>((int) k);
             for (int i = 0; i < (int) k; i++) r.add(cloneV(types, code[pc + 1], v));
             st[sp++] = r;
@@ -663,10 +1107,13 @@ public final class IndigentVM {
             st[sp++] = s > 0 ? (incl ? i <= h : i < h) : (incl ? i >= h : i > h);
             pc += 5; break;
           }
-          default: throw new IllegalStateException("bad opcode " + code[pc] + " at " + pc + " in " + fn.name);
+          default: throw new IllegalStateException("unknown instruction " + code[pc] + " at " + pc + " in " + fn.name);
         }
       }
-    } catch (IndigentError e) {
+    } catch (RuntimeException | StackOverflowError | OutOfMemoryError e0) {
+      // anything the host itself throws is contained and reported like any other stop
+      IndigentError e = e0 instanceof IndigentError ? (IndigentError) e0
+        : rt("InternalError", "the VM hit an internal fault (" + cut(String.valueOf(e0.getMessage() != null ? e0.getMessage() : e0.getClass().getSimpleName()), 200) + ") — the program was stopped safely");
       if (e.line == null) e.line = e.blameCaller ? frame.callLine : fn.lines[at];
       int first = e.blameCaller ? frames.size() - 2 : frames.size() - 1;
       for (int i = first; i >= 1; i--) e.trace.add(new Object[] { frames.get(i).fn.name, frames.get(i).callLine });
@@ -678,7 +1125,7 @@ public final class IndigentVM {
   // ===================================================================== disassembler
   static String disassemble(Seed seed) {
     StringBuilder out = new StringBuilder();
-    out.append("-- seed v1: ").append(pl(seed.fns.length, "function")).append(", ").append(pl(seed.consts.length, "constant"))
+    out.append("-- seed v" + SEED_VERSION + ": ").append(pl(seed.fns.length, "function")).append(", ").append(pl(seed.consts.length, "constant"))
        .append(", ").append(pl(seed.types.length, "type")).append('\n');
     for (int fi = 0; fi < seed.fns.length; fi++) {
       Fn f = seed.fns[fi];
@@ -699,7 +1146,7 @@ public final class IndigentVM {
           case JMP: case JF: case JT: case JFK: case JTK: arg = "→ " + String.format("%04d", a[0]); break;
           case CALL: arg = seed.fns[a[0]].name + "  (" + a[1] + " in)"; break;
           case CALLB: arg = BUILTINS[a[0]] + "  (" + a[1] + " in)"; break;
-          case LIST: arg = a[0] + " items"; break;
+          case LIST: arg = a[0] + " items  " + typeName(seed.types, a[1]); break;
           case MAKE: arg = typeName(seed.types, a[0]) + "  (" + a[1] + " fields)"; break;
           case FAIL: arg = seed.consts[a[0]] + (a[1] != 0 ? "  (blames the caller)" : ""); break;
           case RANGETEST: arg = f.names[a[0]] + " " + (a[3] != 0 ? ".." : "..<") + " " + f.names[a[1]] + " by " + f.names[a[2]]; break;
@@ -730,7 +1177,7 @@ public final class IndigentVM {
     String[][] k = { { "IndexError", "out of range" }, { "OverflowError", "too big" }, { "DivideByZeroError", "division by zero" },
       { "ParseError", "not a number" }, { "NeedsError", "broken nis" }, { "GivesError", "broken tov" }, { "FailError", "drun" },
       { "CheckError", "failed vok" }, { "StackOverflowError", "too deep" }, { "EmptyListError", "empty list" },
-      { "ArgumentError", "bad value" }, { "OutOfMemoryError", "out of memory" }, { "RangeError", "outside its range" }, { "StepLimit", "too many steps" } };
+      { "ArgumentError", "bad value" }, { "OutOfMemoryError", "out of memory" }, { "RangeError", "outside its range" }, { "InternalError", "VM fault" }, { "SeedError", "broken seed" }, { "StepLimit", "too many steps" } };
     for (String[] p : k) KIND_TEXT.put(p[0], p[1]);
   }
   static String errorText(IndigentError e) {
@@ -777,7 +1224,12 @@ public final class IndigentVM {
   public static void main(String[] argv) throws IOException {
     PrintStream stdout = new PrintStream(new FileOutputStream(FileDescriptor.out), false, StandardCharsets.UTF_8);
     PrintStream stderr = new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8);
-    String usage = "Usage: java IndigentVM run|build|dis file.ind|file.seed [-o out.seed]";
+    String usage = "Usage: java IndigentVM run|build|dis|verify file.ind|file.seed [-o out.seed] [--max-steps N]";
+    long maxSteps = 0;
+    List<String> args = new ArrayList<>(Arrays.asList(argv));
+    int mi = args.indexOf("--max-steps");
+    if (mi >= 0 && mi + 1 < args.size()) { maxSteps = Long.parseLong(args.get(mi + 1)); args.remove(mi + 1); args.remove(mi); }
+    argv = args.toArray(new String[0]);
     if (argv.length < 2) { stderr.println(usage); System.exit(2); }
     String cmd = argv[0], file = argv[1];
     String raw = new String(Files.readAllBytes(Paths.get(file)), StandardCharsets.UTF_8);
@@ -787,17 +1239,19 @@ public final class IndigentVM {
     else {
       Path cp = findCompiler();
       if (cp == null) { stderr.println("can't find compiler.seed — put it next to IndigentVM or set INDIGENT_HOME"); System.exit(2); }
-      Seed compiler = loadSeed(new String(Files.readAllBytes(cp), StandardCharsets.UTF_8));
+      Seed compiler;
+      try { compiler = loadSeed(new String(Files.readAllBytes(cp), StandardCharsets.UTF_8)); }
+      catch (SeedError e) { stderr.println(cp + ": " + e.getMessage()); System.exit(1); return; }
       try { seedText = compileText(compiler, raw); }
       catch (CompileError e) { stderr.println(file + ":" + e.line + ":" + e.col + ": error: " + e.getMessage()); System.exit(1); return; }
     }
     switch (cmd) {
       case "run": {
         Seed seed;
-        try { seed = loadSeed(seedText); } catch (IllegalArgumentException e) { stderr.println(file + ": " + e.getMessage()); System.exit(1); return; }
+        try { seed = loadSeed(seedText); } catch (SeedError e) { stderr.println(file + ": " + e.getMessage()); System.exit(1); return; }
         String input = String.join(" ", Arrays.copyOfRange(argv, 2, argv.length));
         IndigentVM vm = new IndigentVM(seed, stdout::print, input);
-        try { vm.run(0); stdout.flush(); }
+        try { vm.run(maxSteps); stdout.flush(); }
         catch (IndigentError e) { stdout.flush(); stderr.println(errorText(e)); System.exit(1); }
         break;
       }
@@ -810,9 +1264,18 @@ public final class IndigentVM {
         break;
       }
       case "dis":
-        stdout.print(disassemble(loadSeed(seedText)));
+      case "verify": {
+        Seed seed;
+        try { seed = loadSeed(seedText); } catch (SeedError e) { stderr.println(file + ": " + e.getMessage()); System.exit(1); return; }
+        if (cmd.equals("dis")) stdout.print(disassemble(seed));
+        else {
+          long words = 0;
+          for (Fn f : seed.fns) words += f.code.length;
+          stdout.println(file + ": verified — " + seed.fns.length + " functions, " + words + " code words, every path type-checked");
+        }
         stdout.flush();
         break;
+      }
       default: stderr.println(usage); System.exit(2);
     }
   }

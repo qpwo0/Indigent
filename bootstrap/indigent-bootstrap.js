@@ -1854,7 +1854,7 @@
   class VM {
     constructor(seed, out, input) {
       this.input = input || "";
-      if (!seed || seed.magic !== "indigent-seed") throw new Error("this isn't a Indigent seed");
+      if (!seed || seed.magic !== "indigent-seed") throw new Error("this isn't an Indigent seed");
       if (seed.version !== SEED_VERSION) throw new Error(`this seed is version ${seed.version}; this VM runs version ${SEED_VERSION}`);
       this.types = seed.types; this.consts = seed.consts; this.fns = seed.fns;
       this.out = out; this.steps = 0;

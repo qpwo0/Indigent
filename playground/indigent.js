@@ -21,6 +21,7 @@
   class RuntimeError extends Error {
     constructor(kind, msg, line) { super(msg); this.kind = kind; this.line = line; }
   }
+  class SeedError extends Error {}
 
   // ===================================================================== formatting
   function fmtDouble(x) {
@@ -47,7 +48,7 @@
   // A seed is a self-contained compiled program: a table of types, a pool of constants and a list
   // of functions. Each function has flat code (opcode, operands...), a parallel table of source
   // lines, and names for its slots. Function 0 is the top-level code.
-  const SEED_VERSION = 1;
+  const SEED_VERSION = 2;
   const OPS_TABLE = [
     ["HALT", 0], ["CONST", 1], ["INT", 1], ["POP", 0], ["DUP", 0], ["DUP2", 0], ["LOAD", 1], ["STORE", 1],
     ["GETF", 1], ["SETF", 1], ["GETI", 0], ["SETI", 0], ["LEN", 0], ["SLICE", 2],
@@ -56,7 +57,7 @@
     ["CONCAT", 0], ["LT", 0], ["LE", 0], ["GT", 0], ["GE", 0], ["EQ", 0], ["NE", 0], ["EQD", 1], ["NED", 1], ["NOT", 0],
     ["JMP", 1], ["JF", 1], ["JT", 1], ["JFK", 1], ["JTK", 1],
     ["CALL", 2], ["RET", 0], ["RETV", 0], ["CALLB", 3],
-    ["STR", 1], ["STRN", 1], ["LIST", 1], ["MAKE", 2], ["COPY", 1], ["SETALL", 0], ["FILL", 1],
+    ["STR", 1], ["STRN", 1], ["LIST", 2], ["MAKE", 2], ["COPY", 1], ["SETALL", 0], ["FILL", 1],
     ["SAY", 0], ["WRITE", 0], ["TOINT", 0], ["PARSEI", 0], ["PARSER", 0],
     ["FAIL", 2], ["STEPCHK", 0], ["RANGETEST", 4]
   ];
@@ -71,21 +72,33 @@
     SAY, WRITE, TOINT, PARSEI, PARSER, FAIL, STEPCHK, RANGETEST
   } = OP;
   const MAX_DEPTH = 10000;
+  // Limits that keep a hostile program or seed from exhausting the host. The same numbers are in IndigentVM.java.
+  const MAX_TEXT = 16777216;        // characters in one text
+  const MAX_LIST = 16777216;        // items in one list
+  const MAX_ALLOC = 536870912;      // characters and items one run may create in bulk
+  const LIMITS = { types: 65536, consts: 1048576, fns: 65536, code: 4194304, totalCode: 16777216, slots: 65535, params: 255, stack: 4096 };
 
   // ---- runtime helpers over the seed's type table
   function typeName(types, id) {
     const d = types[id];
     return d.k === "list" ? `[${typeName(types, d.elem)}]` : d.k === "shape" ? d.name : (({ int: "tal", real: "dek", bool: "vis", text: "ser" }[d.k] || d.k) + (d.unit ? " " + d.unit : ""));
   }
-  function fmtV(types, id, v, nested) {
+  const MAX_NEST = 1000;
+  const tooDeep = () => rt("ArgumentError", "this value holds itself, or is nested more than 1000 levels deep, so it can't be shown, compared or copied");
+  function fmtV(types, id, v, nested, depth = 0) {
+    if (depth > MAX_NEST) throw tooDeep();
     const d = types[id];
     switch (d.k) {
       case "int": return d.unit ? String(v) + " " + d.unit : String(v);
       case "real": return d.unit ? fmtDouble(v) + " " + d.unit : fmtDouble(v);
       case "bool": return v ? "ya" : "nai";
       case "text": return nested ? quote(v) : v;
-      case "list": return "[" + v.map(x => fmtV(types, d.elem, x, true)).join(", ") + "]";
-      case "shape": return `${d.name}(${d.fields.map(([n, t], i) => `${n}: ${fmtV(types, t, v[i], true)}`).join(", ")})`;
+      case "list": {
+        let n = 2;
+        const parts = v.map(x => { const p = fmtV(types, d.elem, x, true, depth + 1); n += p.length + 2; if (n > MAX_TEXT) throw tooLong(); return p; });
+        return "[" + parts.join(", ") + "]";
+      }
+      case "shape": return `${d.name}(${d.fields.map(([n, t], i) => `${n}: ${fmtV(types, t, v[i], true, depth + 1)}`).join(", ")})`;
     }
     return "?";
   }
@@ -96,31 +109,43 @@
     for (let i = 0; i < o.length; i++) o[i] = copyV(types, d.fields[i][1], v[i]);
     return o;
   }
-  function eqV(types, id, a, b) {
+  function eqV(types, id, a, b, depth = 0) {
+    if (depth > MAX_NEST) throw tooDeep();
     const d = types[id];
     if (d.k === "list") {
       if (a === b) return true;
       if (a.length !== b.length) return false;
-      for (let i = 0; i < a.length; i++) if (!eqV(types, d.elem, a[i], b[i])) return false;
+      for (let i = 0; i < a.length; i++) if (!eqV(types, d.elem, a[i], b[i], depth + 1)) return false;
       return true;
     }
     if (d.k === "shape") {
-      for (let i = 0; i < d.fields.length; i++) if (!eqV(types, d.fields[i][1], a[i], b[i])) return false;
+      for (let i = 0; i < d.fields.length; i++) if (!eqV(types, d.fields[i][1], a[i], b[i], depth + 1)) return false;
       return true;
     }
     return a === b;
   }
   const needsCopy = (types, id) => types[id].k === "shape";
   // fill() gives every item its own copy, lists included, so fill(3, fill(3, 0)) is a real grid
-  function cloneV(types, id, v) {
+  function cloneV(types, id, v, depth = 0) {
+    if (depth > MAX_NEST) throw tooDeep();
     const d = types[id];
-    if (d.k === "list") return v.map(x => cloneV(types, d.elem, x));
-    if (d.k === "shape") return d.fields.map(([, t], i) => cloneV(types, t, v[i]));
+    if (d.k === "list") return v.map(x => cloneV(types, d.elem, x, depth + 1));
+    if (d.k === "shape") return d.fields.map(([, t], i) => cloneV(types, t, v[i], depth + 1));
     return v;
   }
 
   const WS = /^[ \t\n\v\f\r]+|[ \t\n\v\f\r]+$/g;
   const rt = (kind, msg) => new RuntimeError(kind, msg, undefined);
+  const tooLong = () => rt("OutOfMemoryError", "this text would be too long (over 16777216 characters)");
+  const listFull = () => rt("OutOfMemoryError", "this list would be too long (over 16777216 items)");
+  // how many items v holds, counting nested lists and kels, stopping once past cap
+  function cellsOf(types, id, v, cap, depth = 0) {
+    if (depth > MAX_NEST) throw tooDeep();
+    const d = types[id];
+    if (d.k === "list") { let n = v.length; for (let i = 0; i < v.length && n <= cap; i++) n += cellsOf(types, d.elem, v[i], cap - n, depth + 1); return n; }
+    if (d.k === "shape") { let n = 1; for (let i = 0; i < d.fields.length && n <= cap; i++) n += cellsOf(types, d.fields[i][1], v[i], cap - n, depth + 1); return n; }
+    return 1;
+  }
   const overflow = () => rt("OverflowError", "the result doesn't fit in a tal (from -2147483648 to 2147483647)");
   const chkI = r => { if (r > 2147483647 || r < -2147483648) throw overflow(); return r; };
   const roundAway = x => (x < 0 ? -Math.round(-x) : Math.round(x));
@@ -159,19 +184,33 @@
     "s.starts": a => a[0].startsWith(a[1]),
     "s.ends": a => a[0].endsWith(a[1]),
     "s.find": a => a[0].indexOf(a[1]),
-    "s.replace": a => { if (a[1] === "") throw rt("ArgumentError", "can't replace empty text"); return a[0].split(a[1]).join(a[2]); },
-    "s.repeat": a => {
+    "s.replace": (a, t, vm) => {
+      if (a[1] === "") throw rt("ArgumentError", "can't replace empty text");
+      const parts = a[0].split(a[1]);
+      const n = a[0].length + (parts.length - 1) * (a[2].length - a[1].length);
+      if (n > MAX_TEXT) throw tooLong();
+      vm.spend(n);
+      return parts.join(a[2]);
+    },
+    "s.repeat": (a, t, vm) => {
       if (a[1] < 0) throw rt("ArgumentError", `can't repeat text ${a[1]} times`);
-      if (a[0].length * a[1] > 100000000) throw rt("OutOfMemoryError", "this text would be too long");
+      if (a[0].length * a[1] > MAX_TEXT) throw rt("OutOfMemoryError", "this text would be too long");
+      vm.spend(a[0].length * a[1]);
       return a[0].repeat(a[1]);
     },
-    "s.split": a => (a[1] === "" ? [a[0]] : a[0].split(a[1])),
+    "s.split": (a, t, vm) => { const r = a[1] === "" ? [a[0]] : a[0].split(a[1]); vm.spend(r.length); return r; },
     "l.has": (a, t, vm) => a[0].some(x => eqV(vm.types, t, x, a[1])),
     "l.find": (a, t, vm) => a[0].findIndex(x => eqV(vm.types, t, x, a[1])),
-    "l.join": (a, t, vm) => a[0].map(x => fmtV(vm.types, t, x, false)).join(a[1]),
-    "l.add": a => { a[0].push(a[1]); },
+    "l.join": (a, t, vm) => {
+      let n = 0;
+      const parts = a[0].map(x => { const p = fmtV(vm.types, t, x, false); n += p.length + a[1].length; if (n > MAX_TEXT) throw tooLong(); return p; });
+      vm.spend(n);
+      return parts.join(a[1]);
+    },
+    "l.add": a => { if (a[0].length >= MAX_LIST) throw listFull(); a[0].push(a[1]); },
     "l.insert": a => {
       if (a[1] < 0 || a[1] > a[0].length) throw rt("IndexError", `can't insert at ${a[1]} in a list of size ${a[0].length}`);
+      if (a[0].length >= MAX_LIST) throw listFull();
       a[0].splice(a[1], 0, a[2]);
     },
     "l.remove": a => {
@@ -180,8 +219,8 @@
     },
     "l.pop": a => { if (!a[0].length) throw rt("EmptyListError", "can't pop from an empty list"); return a[0].pop(); },
     "l.clear": a => { a[0].length = 0; },
-    "l.reversed": (a, t, vm) => a[0].map(x => copyV(vm.types, t, x)).reverse(),
-    "l.sorted": a => a[0].slice().sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)),
+    "l.reversed": (a, t, vm) => { vm.spend(a[0].length); return a[0].map(x => copyV(vm.types, t, x)).reverse(); },
+    "l.sorted": (a, t, vm) => { vm.spend(a[0].length); return a[0].slice().sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)); },
     "l.sumi": a => { let s = 0; for (const x of a[0]) s = chkI(s + x); return s; },
     "l.sumr": a => { let s = 0; for (const x of a[0]) s += x; return s; },
     "l.min": a => {
@@ -202,17 +241,296 @@
   const BUILTIN_ID = {};
   BUILTIN_LIST.forEach((n, i) => { BUILTIN_ID[n] = i; });
 
+
+  // ===================================================================== the seed verifier
+  // A seed may come from anywhere, so nothing in it is trusted. Before a seed runs, verify() checks
+  // its whole structure and then follows every path through every function, tracking the kind of
+  // value in each stack position and slot. A seed that could misuse a value, read outside its slots,
+  // stack, constants or types, jump into the middle of an instruction, or run past its end is refused.
+  // It gives back a fresh copy of the seed built only from what it checked.
+  const OWN = (o, k) => (Object.prototype.hasOwnProperty.call(o, k) ? o[k] : undefined);
+  const isWhole = x => typeof x === "number" && Number.isInteger(x);
+  const NUMR = r => r === "I" || r === "R";
+  const fits = (v, want) => v === want || (v === "I" && want === "R");
+  const lub = (a, b) => (a === b ? a : NUMR(a) && NUMR(b) ? "R" : null);
+  const verified = new WeakMap();
+
+  function verify(raw) {
+    if (raw && typeof raw === "object" && verified.has(raw)) return verified.get(raw);
+    const fail = m => { throw new SeedError("this seed is broken: " + m); };
+    if (!raw || typeof raw !== "object" || Array.isArray(raw)) throw new SeedError("this isn't an Indigent seed");
+    if (OWN(raw, "magic") !== "indigent-seed") throw new SeedError("this isn't an Indigent seed");
+    const ver = OWN(raw, "version");
+    if (ver !== SEED_VERSION) throw new SeedError(`this seed is version ${String(ver).slice(0, 20)}; this VM runs version ${SEED_VERSION} — rebuild it from its source`);
+    const types0 = OWN(raw, "types"), consts0 = OWN(raw, "consts"), fns0 = OWN(raw, "fns");
+    if (!Array.isArray(types0) || !Array.isArray(consts0) || !Array.isArray(fns0)) fail("types, consts and fns must be lists");
+    if (types0.length > LIMITS.types || consts0.length > LIMITS.consts || fns0.length > LIMITS.fns) fail("it is too big");
+    if (!fns0.length) fail("it has no functions");
+
+    // ---- types
+    const nT = types0.length, isT = x => isWhole(x) && x >= 0 && x < nT;
+    const types = types0.map((d, i) => {
+      if (!d || typeof d !== "object" || Array.isArray(d)) fail(`type ${i} isn't a type`);
+      const k = OWN(d, "k");
+      if (k === "int" || k === "real") {
+        const u = OWN(d, "unit");
+        if (u === undefined) return { k };
+        if (typeof u !== "string" || u.length > 200) fail(`type ${i} has a bad unit`);
+        return { k, unit: u };
+      }
+      if (k === "bool" || k === "text" || k === "nothing") return { k };
+      if (k === "list") { const e = OWN(d, "elem"); if (!isT(e)) fail(`type ${i} has a bad item type`); return { k, elem: e }; }
+      if (k === "shape") {
+        const name = OWN(d, "name"), fields = OWN(d, "fields");
+        if (typeof name !== "string" || name.length > 200 || !Array.isArray(fields) || fields.length > 4096) fail(`type ${i} is a bad kel`);
+        return { k, name, fields: fields.map(f => {
+          if (!Array.isArray(f) || f.length !== 2 || typeof f[0] !== "string" || f[0].length > 200 || !isT(f[1])) fail(`type ${i} has a bad field`);
+          return [f[0], f[1]];
+        }) };
+      }
+      fail(`type ${i} has an unknown kind`);
+    });
+    // A kel may hold a list of itself (a tree), but no kel may hold itself directly, and no list
+    // may be a list of itself: such values would be infinitely big.
+    const acyclic = (kind, edges) => {
+      const st = new Uint8Array(nT);
+      for (let s0 = 0; s0 < nT; s0++) {
+        const stack = [];
+        const enter = i => {
+          if (st[i] === 2) return;
+          if (st[i] === 1) fail(`type ${i} contains itself`);
+          st[i] = 1;
+          stack.push([i, types[i].k === kind ? edges(types[i]) : [], 0]);
+        };
+        enter(s0);
+        while (stack.length) {
+          const top = stack[stack.length - 1];
+          if (top[2] < top[1].length) enter(top[1][top[2]++]);
+          else { st[top[0]] = 2; stack.pop(); }
+        }
+      }
+    };
+    acyclic("shape", d => d.fields.map(f => f[1]));
+    acyclic("list", d => [d.elem]);
+    // lists of lists may nest at most 64 deep
+    const ld = new Int32Array(nT);
+    for (let i = 0; i < nT; i++) {
+      const chain = [];
+      let j = i;
+      while (types[j].k === "list" && ld[j] === 0) { chain.push(j); j = types[j].elem; }
+      let d = types[j].k === "list" ? ld[j] : 0;
+      for (let c = chain.length - 1; c >= 0; c--) ld[chain[c]] = ++d;
+      if (ld[i] > 64) fail(`type ${i} is nested too deeply`);
+    }
+    types.forEach((d, i) => {
+      const inner = d.k === "list" ? [d.elem] : d.k === "shape" ? d.fields.map(f => f[1]) : [];
+      if (inner.some(j => types[j].k === "nothing")) fail(`type ${i} holds nothing`);
+    });
+
+    const REP = new Array(nT);
+    const rep = i => {
+      if (REP[i]) return REP[i];
+      const d = types[i];
+      return (REP[i] = d.k === "list" ? "L(" + rep(d.elem) + ")" : d.k === "shape" ? "S" + i : { int: "I", real: "R", bool: "B", text: "T", nothing: "N" }[d.k]);
+    };
+    for (let i = 0; i < nT; i++) rep(i);
+    const isList = r => r.startsWith("L(");
+    const elemOf = r => r.slice(2, -1);
+
+    // ---- constants
+    const consts = consts0.map((c, i) => {
+      if (typeof c === "number" && Number.isFinite(c)) return c;
+      if (typeof c === "string" || typeof c === "boolean") return c;
+      fail(`constant ${i} isn't a number, text or ya/nai`);
+    });
+    const CR = consts.map(c => (typeof c === "number" ? "R" : typeof c === "string" ? "T" : "B"));
+
+    // ---- functions
+    let total = 0;
+    const fns = fns0.map((f, fi) => {
+      if (!f || typeof f !== "object" || Array.isArray(f)) fail(`function ${fi} isn't a function`);
+      const g = k => OWN(f, k);
+      const name = g("name"), short = g("short"), kind = g("kind"), params = g("params"), slots = g("slots");
+      const code = g("code"), lines = g("lines"), names = g("names"), ptypes = g("ptypes"), ret = g("ret");
+      if (typeof name !== "string" || typeof short !== "string" || name.length > 400 || short.length > 400) fail(`function ${fi} has a bad name`);
+      if (!["main", "fn", "method", "init"].includes(kind)) fail(`function ${fi} has an unknown kind`);
+      if (!isWhole(params) || params < 0 || params > LIMITS.params) fail(`function ${fi} has a bad parameter count`);
+      if (!isWhole(slots) || slots < params || slots > LIMITS.slots) fail(`function ${fi} has a bad slot count`);
+      if (!Array.isArray(code) || !code.length || code.length > LIMITS.code) fail(`function ${fi} has bad code`);
+      if (!Array.isArray(lines) || lines.length !== code.length) fail(`function ${fi} has bad line numbers`);
+      if (!Array.isArray(names) || names.length !== slots || names.some(n => typeof n !== "string" || n.length > 400)) fail(`function ${fi} has bad slot names`);
+      if (!Array.isArray(ptypes) || ptypes.length !== params || !ptypes.every(isT)) fail(`function ${fi} has bad parameter types`);
+      if (!isT(ret)) fail(`function ${fi} has a bad result type`);
+      if (ptypes.some(t => types[t].k === "nothing")) fail(`function ${fi} takes nothing as a value`);
+      if (!code.every(x => isWhole(x) && x >= -2147483648 && x <= 2147483647)) fail(`function ${fi} has code that isn't whole numbers`);
+      if (!lines.every(x => isWhole(x) && x >= 0 && x <= 2147483647)) fail(`function ${fi} has bad line numbers`);
+      total += code.length;
+      if (total > LIMITS.totalCode) fail("it has too much code");
+      return { name, short, kind, params, slots, code: code.slice(), lines: lines.slice(), names: names.slice(), ptypes: ptypes.slice(), ret };
+    });
+    if (fns[0].kind !== "main" || fns[0].params !== 0 || types[fns[0].ret].k !== "nothing") fail("function 0 must be the top level");
+
+    const BSIG = BUILTIN_LIST;
+    fns.forEach((f, fi) => {
+      const code = f.code, n = code.length, where = pc => `in ${f.name.slice(0, 60)}, at ${pc}: `;
+      const start = new Uint8Array(n);
+      for (let pc = 0; pc < n;) {
+        const op = code[pc];
+        if (op < 0 || op >= ARITY.length) fail(where(pc) + `unknown instruction ${op}`);
+        if (pc + ARITY[op] > n - 1) fail(where(pc) + "an instruction is cut off");
+        start[pc] = 1;
+        pc += 1 + ARITY[op];
+      }
+      const R = rep, retR = rep(f.ret);
+      const states = new Array(n);
+      const work = [];
+      const enter = (pc, st, from) => {
+        if (pc < 0 || pc >= n || !start[pc]) fail(where(from) + `a jump to ${pc} doesn't land on an instruction`);
+        const old = states[pc];
+        if (!old) { states[pc] = { s: st.s.slice(), l: st.l.slice() }; work.push(pc); return; }
+        if (old.s.length !== st.s.length) fail(where(pc) + "paths arrive with different stack heights");
+        let changed = false;
+        for (let i = 0; i < old.s.length; i++) {
+          const m = lub(old.s[i], st.s[i]);
+          if (m === null) fail(where(pc) + "paths arrive with different kinds of values on the stack");
+          if (m !== old.s[i]) { old.s[i] = m; changed = true; }
+        }
+        for (let i = 0; i < old.l.length; i++) {
+          if (old.l[i] === null) continue;
+          const m = st.l[i] === null ? null : lub(old.l[i], st.l[i]);
+          if (m !== old.l[i]) { old.l[i] = m; changed = true; }
+        }
+        if (changed) work.push(pc);
+      };
+      const first = { s: [], l: new Array(f.slots).fill(null) };
+      f.ptypes.forEach((t, i) => { first.l[i] = R(t); });
+      enter(0, first, 0);
+      while (work.length) {
+        const pc = work.pop();
+        const st = { s: states[pc].s.slice(), l: states[pc].l.slice() };
+        const op = code[pc], a = code[pc + 1], b = code[pc + 2], c = code[pc + 3];
+        const bad = m => fail(where(pc) + m);
+        const pop = () => { if (!st.s.length) bad("the stack runs empty"); return st.s.pop(); };
+        const want = w => { const v = pop(); if (!fits(v, w)) bad(`expected ${w} but the stack has ${v}`); return v; };
+        const num = () => { const v = pop(); if (!NUMR(v)) bad(`expected a number but the stack has ${v}`); return v; };
+        const push = v => { st.s.push(v); if (st.s.length > LIMITS.stack) bad("the stack grows too deep"); };
+        const typ = x => { if (!isT(x)) bad(`type ${x} doesn't exist`); return x; };
+        const slot = x => { if (!isWhole(x) || x < 0 || x >= f.slots) bad(`slot ${x} doesn't exist`); return x; };
+        const shape = v => { if (v[0] !== "S") bad(`expected a kel but the stack has ${v}`); return types[+v.slice(1)]; };
+        let next = pc + 1 + ARITY[op], falls = true;
+        switch (op) {
+          case HALT: falls = false; break;
+          case CONST: if (!isWhole(a) || a < 0 || a >= consts.length) bad(`constant ${a} doesn't exist`); push(CR[a]); break;
+          case INT: push("I"); break;
+          case POP: pop(); break;
+          case DUP: { const v = pop(); push(v); push(v); break; }
+          case DUP2: { const y = pop(), x = pop(); push(x); push(y); push(x); push(y); break; }
+          case LOAD: { const v = st.l[slot(a)]; if (v === null) bad(`slot ${a} may be read before it is given a value`); push(v); break; }
+          case STORE: st.l[slot(a)] = pop(); break;
+          case GETF: { const d = shape(pop()); if (!isWhole(a) || a < 0 || a >= d.fields.length) bad(`field ${a} doesn't exist`); push(R(d.fields[a][1])); break; }
+          case SETF: { const v = pop(), d = shape(pop()); if (!isWhole(a) || a < 0 || a >= d.fields.length) bad(`field ${a} doesn't exist`); if (!fits(v, R(d.fields[a][1]))) bad("a field gets the wrong kind of value"); break; }
+          case GETI: { want("I"); const o = pop(); if (o === "T") push("T"); else if (isList(o)) push(elemOf(o)); else bad(`can't index ${o}`); break; }
+          case SETI: { const v = pop(); want("I"); const o = pop(); if (!isList(o) || !fits(v, elemOf(o))) bad("a list item gets the wrong kind of value"); break; }
+          case LEN: { const o = pop(); if (o !== "T" && !isList(o)) bad(`${o} has no size`); push("I"); break; }
+          case SLICE: { want("I"); want("I"); const o = pop(); typ(b); if (o !== "T" && !(isList(o) && R(b) === o)) bad("a slice's type doesn't match its value"); push(o); break; }
+          case ADDI: case SUBI: case MULI: case DIVI: case MODI: want("I"); want("I"); push("I"); break;
+          case NEGI: want("I"); push("I"); break;
+          case ADDR: case SUBR: case MULR: case DIVR: case MODR: num(); num(); push("R"); break;
+          case NEGR: num(); push("R"); break;
+          case CONCAT: want("T"); want("T"); push("T"); break;
+          case LT: case LE: case GT: case GE: { const y = pop(), x = pop(); if (!((NUMR(x) && NUMR(y)) || (x === "T" && y === "T"))) bad(`can't order ${x} and ${y}`); push("B"); break; }
+          case EQ: case NE: { const y = pop(), x = pop(); if (!((NUMR(x) && NUMR(y)) || (x === y && (x === "T" || x === "B")))) bad(`can't compare ${x} and ${y}`); push("B"); break; }
+          case EQD: case NED: { const r = R(typ(a)); if (r === "N") bad("can't compare nothing"); want(r); want(r); push("B"); break; }
+          case NOT: want("B"); push("B"); break;
+          case JMP: enter(a, st, pc); falls = false; break;
+          case JF: case JT: want("B"); enter(a, st, pc); break;
+          case JFK: case JTK: { const v = pop(); if (v !== "B") bad("expected ya or nai"); st.s.push("B"); enter(a, st, pc); st.s.pop(); break; }
+          case CALL: {
+            if (!isWhole(a) || a < 0 || a >= fns.length) bad(`function ${a} doesn't exist`);
+            const g = fns[a];
+            if (b !== g.params) bad(`${g.name.slice(0, 60)} takes ${g.params} values, not ${b}`);
+            for (let i = g.params - 1; i >= 0; i--) want(R(g.ptypes[i]));
+            if (R(g.ret) !== "N") push(R(g.ret));
+            break;
+          }
+          case RET: if (retR !== "N") bad("this function must give back a value"); falls = false; break;
+          case RETV: if (retR === "N") bad("this function gives back nothing"); want(retR); falls = false; break;
+          case CALLB: {
+            if (!isWhole(a) || a < 0 || a >= BSIG.length) bad(`built-in ${a} doesn't exist`);
+            const nm = BSIG[a], k = b, et = c;
+            if (et !== -1) typ(et);
+            const need = { "io.input": 0, "math.pow": 2, "math.maxi": 2, "math.mini": 2, "math.maxr": 2, "math.minr": 2, "s.has": 2, "s.starts": 2, "s.ends": 2,
+              "s.find": 2, "s.replace": 3, "s.repeat": 2, "s.split": 2, "l.has": 2, "l.find": 2, "l.join": 2, "l.add": 2, "l.insert": 3, "l.remove": 2 }[nm];
+            if (k !== (need === undefined ? 1 : need)) bad(`${nm} takes ${need === undefined ? 1 : need} values, not ${k}`);
+            if (nm.startsWith("l.")) {
+              const args = []; for (let i = 0; i < k; i++) args.unshift(pop());
+              const L = args[0];
+              if (!isList(L)) bad(`${nm} needs a list`);
+              const e = elemOf(L);
+              if (et === -1 || R(et) !== e) bad(`${nm} is told the wrong item type`);
+              const res = {
+                "l.has": () => { if (!fits(args[1], e)) bad("wrong kind of item"); return "B"; },
+                "l.find": () => { if (!fits(args[1], e)) bad("wrong kind of item"); return "I"; },
+                "l.join": () => { if (args[1] !== "T") bad("join needs text"); return "T"; },
+                "l.add": () => { if (!fits(args[1], e)) bad("wrong kind of item"); return null; },
+                "l.insert": () => { if (args[1] !== "I" || !fits(args[2], e)) bad("wrong kind of item"); return null; },
+                "l.remove": () => { if (args[1] !== "I") bad("a position must be tal"); return null; },
+                "l.pop": () => e, "l.clear": () => null, "l.reversed": () => L,
+                "l.sorted": () => { if (!(NUMR(e) || e === "T")) bad("only numbers and text can be sorted"); return L; },
+                "l.sumi": () => { if (e !== "I") bad("sumi needs tal items"); return "I"; },
+                "l.sumr": () => { if (!NUMR(e)) bad("sum needs numbers"); return "R"; },
+                "l.min": () => { if (!NUMR(e)) bad("min needs numbers"); return e; },
+                "l.max": () => { if (!NUMR(e)) bad("max needs numbers"); return e; }
+              }[nm]();
+              if (res) push(res);
+            } else {
+              const sig = {
+                "io.input": [[], "T"], "math.sqrt": [["n"], "R"], "math.floor": [["n"], "R"], "math.ceil": [["n"], "R"], "math.round": [["n"], "R"],
+                "math.pow": [["n", "n"], "R"], "math.absi": [["I"], "I"], "math.absr": [["n"], "R"], "math.maxi": [["I", "I"], "I"], "math.mini": [["I", "I"], "I"],
+                "math.maxr": [["n", "n"], "R"], "math.minr": [["n", "n"], "R"], "s.upper": [["T"], "T"], "s.lower": [["T"], "T"], "s.trim": [["T"], "T"],
+                "s.has": [["T", "T"], "B"], "s.starts": [["T", "T"], "B"], "s.ends": [["T", "T"], "B"], "s.find": [["T", "T"], "I"],
+                "s.replace": [["T", "T", "T"], "T"], "s.repeat": [["T", "I"], "T"], "s.split": [["T", "T"], "L(T)"]
+              }[nm];
+              for (let i = sig[0].length - 1; i >= 0; i--) { if (sig[0][i] === "n") num(); else want(sig[0][i]); }
+              push(sig[1]);
+            }
+            break;
+          }
+          case STR: case STRN: { const r = R(typ(a)); if (r === "N") bad("can't show nothing"); want(r); push("T"); break; }
+          case LIST: { const r = R(typ(b)); if (!isList(r)) bad("LIST needs a list type"); if (!isWhole(a) || a < 0 || a > st.s.length) bad("LIST takes more items than the stack has"); for (let i = 0; i < a; i++) want(elemOf(r)); push(r); break; }
+          case MAKE: { const d = types[typ(a)]; if (d.k !== "shape" || b !== d.fields.length) bad("MAKE needs a kel and its field count"); for (let i = d.fields.length - 1; i >= 0; i--) want(R(d.fields[i][1])); push(R(a)); break; }
+          case COPY: { const r = R(typ(a)), v = pop(); if (!fits(v, r)) bad("COPY is told the wrong type"); push(v); break; }
+          case SETALL: { const v = pop(), o = pop(); if (v[0] !== "S" || v !== o) bad("SETALL needs two of the same kel"); break; }
+          case FILL: { const r = R(typ(a)); if (r === "N") bad("can't fill with nothing"); want(r); want("I"); push("L(" + r + ")"); break; }
+          case SAY: case WRITE: want("T"); break;
+          case TOINT: num(); push("I"); break;
+          case PARSEI: want("T"); push("I"); break;
+          case PARSER: want("T"); push("R"); break;
+          case FAIL: if (!isWhole(a) || a < 0 || a >= consts.length || CR[a] !== "T") bad("FAIL needs a kind written as text"); want("T"); falls = false; break;
+          case STEPCHK: want("I"); break;
+          case RANGETEST: for (const x of [a, b, c]) { const v = st.l[slot(x)]; if (v !== "I") bad(`slot ${x} must hold a tal here`); } push("B"); break;
+          default: bad(`unknown instruction ${op}`);
+        }
+        if (falls) { if (next >= n) bad("the code can run past its end"); enter(next, st, pc); }
+      }
+    });
+    const seed = { magic: "indigent-seed", version: SEED_VERSION, types, consts, fns };
+    verified.set(raw, seed); verified.set(seed, seed);
+    return seed;
+  }
+
   // ===================================================================== the Indigent VM
   // A stack machine. Each call gets a frame with its own slots; the VM keeps its own call
   // stack, so deep recursion is limited by MAX_DEPTH rather than by the host.
   class VM {
     constructor(seed, out, input) {
       this.input = input || "";
-      if (!seed || seed.magic !== "indigent-seed") throw new Error("this isn't a Indigent seed");
-      if (seed.version !== SEED_VERSION) throw new Error(`this seed is version ${seed.version}; this VM runs version ${SEED_VERSION}`);
+      seed = verify(seed);
       this.types = seed.types; this.consts = seed.consts; this.fns = seed.fns;
-      this.out = out; this.steps = 0;
+      this.out = out; this.steps = 0; this.alloc = 0;
     }
+    // counts what a run creates in bulk, so one program can't take all the host's memory
+    spend(n) { if ((this.alloc += n) > MAX_ALLOC) throw rt("OutOfMemoryError", "this program has made more than 536870912 characters and items — it ran out of memory"); }
 
     run(maxSteps) {
       const fns = this.fns, consts = this.consts, types = this.types, out = this.out;
@@ -253,6 +571,7 @@
               const b = stack.pop(), a = stack.pop(), o = stack.pop();
               const end = code[pc + 1] ? b + 1 : b;
               if (a < 0 || end > o.length || a > end) bad("IndexError", `slice ${a}..<${end} is outside the ${what(o)} (size ${o.length})`);
+              this.spend(end - a);
               let r = o.slice(a, end);
               const d = types[code[pc + 2]];
               if (d.k === "list" && needsCopy(types, d.elem)) r = r.map(x => copyV(types, d.elem, x));
@@ -279,7 +598,12 @@
             case DIVR: { const b = stack.pop(); stack.push(stack.pop() / b); pc += 1; break; }
             case MODR: { const b = stack.pop(); stack.push(stack.pop() % b); pc += 1; break; }
             case NEGR: stack.push(-stack.pop()); pc += 1; break;
-            case CONCAT: { const b = stack.pop(); stack.push(stack.pop() + b); pc += 1; break; }
+            case CONCAT: {
+              const b = stack.pop(), a = stack.pop(), n = a.length + b.length;
+              if (n > MAX_TEXT) throw tooLong();
+              if (n > 64) this.spend(n);
+              stack.push(a + b); pc += 1; break;
+            }
             case LT: { const b = stack.pop(); stack.push(stack.pop() < b); pc += 1; break; }
             case LE: { const b = stack.pop(); stack.push(stack.pop() <= b); pc += 1; break; }
             case GT: { const b = stack.pop(); stack.push(stack.pop() > b); pc += 1; break; }
@@ -322,20 +646,23 @@
               if (r !== undefined) stack.push(r);
               pc += 4; break;
             }
-            case STR: stack.push(fmtV(types, code[pc + 1], stack.pop(), false)); pc += 2; break;
-            case STRN: stack.push(fmtV(types, code[pc + 1], stack.pop(), true)); pc += 2; break;
+            case STR: case STRN: { const t = fmtV(types, code[pc + 1], stack.pop(), code[pc] === STRN); if (t.length > 64) this.spend(t.length); stack.push(t); pc += 2; break; }
             case LIST: case MAKE: {
               const n = code[pc] === LIST ? code[pc + 1] : code[pc + 2];
               stack.push(n ? stack.splice(stack.length - n, n) : []);
-              pc += code[pc] === LIST ? 2 : 3; break;
+              pc += 3; break;
             }
             case COPY: stack.push(copyV(types, code[pc + 1], stack.pop())); pc += 2; break;
             case SETALL: { const v = stack.pop(), o = stack.pop(); for (let i = 0; i < v.length; i++) o[i] = v[i]; pc += 1; break; }
             case FILL: {
               const v = stack.pop(), n = stack.pop();
               if (n < 0) bad("ArgumentError", `can't fill a list with ${n} items`);
-              if (n > 50000000) bad("OutOfMemoryError", "not enough memory for this list");
-              const t = code[pc + 1], r = new Array(n);
+              if (n > MAX_LIST) bad("OutOfMemoryError", "not enough memory for this list");
+              const t = code[pc + 1];
+              const each = cellsOf(types, t, v, MAX_ALLOC);
+              if (n * each > MAX_ALLOC - this.alloc) bad("OutOfMemoryError", "not enough memory for this list");
+              this.spend(n * each);
+              const r = new Array(n);
               for (let i = 0; i < n; i++) r[i] = cloneV(types, t, v);
               stack.push(r); pc += 2; break;
             }
@@ -359,10 +686,13 @@
               stack.push(s > 0 ? (code[pc + 4] ? i <= h : i < h) : (code[pc + 4] ? i >= h : i > h));
               pc += 5; break;
             }
-            default: throw new Error(`bad opcode ${code[pc]} at ${pc} in ${fn.name}`);
+            default: throw new Error(`unknown instruction ${code[pc]} at ${pc} in ${fn.name}`);
           }
         }
-      } catch (e) {
+      } catch (e0) {
+        // anything the host itself throws is contained and reported like any other stop
+        let e = e0;
+        if (!(e instanceof RuntimeError)) e = rt("InternalError", "the VM hit an internal fault (" + String(e && e.message || e).slice(0, 200) + ") — the program was stopped safely");
         if (e instanceof RuntimeError) {
           if (e.line === undefined) e.line = e.blameCaller ? frame.callLine : fn.lines[at];
           const trace = [];
@@ -377,6 +707,7 @@
 
   // ===================================================================== disassembler
   function disassemble(seed) {
+    seed = verify(seed);
     const lines = [];
     const T = id => typeName(seed.types, id);
     const show = v => (typeof v === "string" ? quote(v.length > 40 ? v.slice(0, 40) + "…" : v) : typeof v === "number" ? fmtDouble(v) : String(v));
@@ -401,7 +732,7 @@
           case JMP: case JF: case JT: case JFK: case JTK: arg = `→ ${String(a[0]).padStart(4, "0")}`; break;
           case CALL: arg = `${seed.fns[a[0]].name}  (${a[1]} in)`; break;
           case CALLB: arg = `${BUILTIN_LIST[a[0]]}  (${a[1]} in)`; break;
-          case LIST: arg = `${a[0]} items`; break;
+          case LIST: arg = `${a[0]} items  ${T(a[1])}`; break;
           case MAKE: arg = `${T(a[0])}  (${a[1]} fields)`; break;
           case FAIL: arg = seed.consts[a[0]] + (a[1] ? "  (blames the caller)" : ""); break;
           case RANGETEST: arg = `${f.names[a[0]]} ${a[3] ? ".." : "..<"} ${f.names[a[1]]} by ${f.names[a[2]]}`; break;
@@ -438,8 +769,22 @@
     return JSON.parse(out);
   }
 
+  // parses seed text without letting it build anything but plain data
+  function parseSeed(text) {
+    if (typeof text !== "string" || text.length > 268435456) throw new SeedError("this seed is too big");
+    let d = 0, inStr = false;
+    for (let i = 0; i < text.length; i++) {
+      const ch = text.charCodeAt(i);
+      if (inStr) { if (ch === 92) i++; else if (ch === 34) inStr = false; continue; }
+      if (ch === 34) inStr = true; else if (ch === 91 || ch === 123) { if (++d > 32) throw new SeedError("this seed is nested too deeply"); } else if (ch === 93 || ch === 125) d--;
+    }
+    try { return JSON.parse(text); } catch (e) { throw new SeedError("this isn't a readable Indigent seed"); }
+  }
+
   function runSeed(seed, out, opts) {
-    const vm = new VM(seed, out || (s => (typeof process !== "undefined" ? process.stdout.write(s) : console.log(s))), opts && opts.input);
+    let vm;
+    try { vm = new VM(typeof seed === "string" ? parseSeed(seed) : seed, out || (s => (typeof process !== "undefined" ? process.stdout.write(s) : console.log(s))), opts && opts.input); }
+    catch (e) { if (e instanceof SeedError) return { ok: false, phase: "load", kind: "SeedError", error: e.message, line: 0, trace: [], steps: 0 }; throw e; }
     try { vm.run(opts && opts.maxSteps); return { ok: true, steps: vm.steps }; }
     catch (e) {
       if (e instanceof RuntimeError) return { ok: false, phase: "runtime", kind: e.kind, error: e.message, line: e.line, trace: e.trace || [], steps: vm.steps };
@@ -465,15 +810,16 @@
   }
   const KIND_TEXT = { IndexError: "out of range", OverflowError: "too big", DivideByZeroError: "division by zero", ParseError: "not a number",
     NeedsError: "broken nis", GivesError: "broken tov", FailError: "drun", CheckError: "failed vok", StackOverflowError: "too deep",
-    EmptyListError: "empty list", ArgumentError: "bad value", OutOfMemoryError: "out of memory", RangeError: "outside its range", StepLimit: "too many steps", OutputLimit: "too much output" };
+    EmptyListError: "empty list", ArgumentError: "bad value", OutOfMemoryError: "out of memory", RangeError: "outside its range", InternalError: "VM fault", SeedError: "broken seed", StepLimit: "too many steps", OutputLimit: "too much output" };
   const kindText = k => KIND_TEXT[k] || k;
   function errorText(r) {
     if (r.phase === "compile") return `line ${r.line}, col ${r.col}: ${r.error}`;
+    if (r.phase === "load") return `Indigent refused to run this seed:\n${r.error}`;
     return `Indigent stopped on line ${r.line} (${kindText(r.kind)}):\n${r.error}${traceText(r.trace)}`;
   }
 
   // ===================================================================== exports
-  const Indigent = { useCompiler, seedOf, run, runSeed, disassemble, errorText, traceText, kindText, fmtDouble, CompileError, RuntimeError, VM, OPS: OPS_TABLE.map(x => x[0]) };
+  const Indigent = { useCompiler, seedOf, run, runSeed, verify, parseSeed, disassemble, errorText, traceText, kindText, fmtDouble, CompileError, RuntimeError, SeedError, VM, LIMITS, OPS: OPS_TABLE.map(x => x[0]) };
   if (typeof module !== "undefined" && module.exports) module.exports = Indigent;
   else root.Indigent = Indigent;
 
@@ -504,18 +850,21 @@
     const fs = require("fs"), path = require("path");
     useCompiler(JSON.parse(fs.readFileSync(path.join(__dirname, "compiler.seed"), "utf8")));
     const [cmd, file, ...rest] = process.argv.slice(2);
-    const usage = "Usage: node indigent.js run|build|dis file.ind|file.seed [-o out.seed]";
+    const usage = "Usage: node indigent.js run|build|dis|verify file.ind|file.seed [-o out.seed] [--max-steps N]";
     if (!cmd || !file) { console.error(usage); process.exit(2); }
     const raw = fs.readFileSync(file, "utf8");
     const getSeed = () => {
-      if (/\.seed$/i.test(file)) { try { return JSON.parse(raw); } catch (e) { console.error(`${file} isn't a readable seed`); process.exit(1); } }
+      if (/\.seed$/i.test(file)) { try { return verify(parseSeed(raw)); } catch (e) { if (e instanceof SeedError) { console.error(`${file}: ${e.message}`); process.exit(1); } throw e; } }
       try { return seedOf(raw); }
       catch (e) { if (e instanceof CompileError) { console.error(`${file}:${e.line}:${e.col}: error: ${e.message}`); process.exit(1); } throw e; }
     };
+    const mi = rest.indexOf("--max-steps");
+    const maxSteps = mi >= 0 ? +rest.splice(mi, 2)[1] : undefined;
     if (cmd === "run") {
-      const r = runSeed(getSeed(), s => process.stdout.write(s), { input: rest.join(" ") });
-      if (!r.ok) { console.error(errorText(r)); process.exit(1); }
+      const r = runSeed(getSeed(), s => process.stdout.write(s), { input: rest.join(" "), maxSteps });
+      if (!r.ok) { console.error(errorText(r)); process.exitCode = 1; }
     } else if (cmd === "dis") console.log(disassemble(getSeed()));
+    else if (cmd === "verify") { const s = getSeed(); console.log(`${file}: verified — ${s.fns.length} functions, ${s.fns.reduce((n, f) => n + f.code.length, 0)} code words, every path type-checked`); }
     else if (cmd === "build") {
       const oi = rest.indexOf("-o");
       const name = oi >= 0 ? rest[oi + 1] : file.replace(/\.[^.\/\\]+$/, "") + ".seed";

@@ -230,7 +230,8 @@ olo lexi(src ser, l0 tal, c0 tal, inline vis) ru [Tok]
             vel
         zo c = "\""
             sil j : i + 1
-            sil buf : ""
+            ~ the text is gathered in pieces and joined once, so a long text costs no more than its length
+            ven bits [ser] : []
             ven ps [ser] : []
             ven pc [vis] : []
             ven pl [tal] : []
@@ -247,16 +248,16 @@ olo lexi(src ser, l0 tal, c0 tal, inline vis) ru [Tok]
                     sil e : ""
                     zo j + 1 < n ka e : src[j + 1]
                     mor e
-                        "n" : buf : buf + "\n"
-                        "t" : buf : buf + "\t"
-                        "r" : buf : buf + "\r"
-                        "\"" : buf : buf + "\""
-                        "\\" : buf : buf + "\\"
+                        "n" : bits.pon("\n")
+                        "t" : bits.pon("\t")
+                        "r" : bits.pon("\r")
+                        "\"" : bits.pon("\"")
+                        "\\" : bits.pon("\\")
                         zal : drun mis(line, col + (j - i), "unknown escape \\" + e + " — use \\n, \\t, \\\", \\\\, or [[[[ ]]]] for brackets")
                     j : j + 2
                 zal zo ch = "[["
                     zo j + 1 < n ek src[j + 1] = "[["
-                        buf : buf + "[["
+                        bits.pon("[[")
                         j : j + 2
                     zal
                         sil d : 1
@@ -275,12 +276,12 @@ olo lexi(src ser, l0 tal, c0 tal, inline vis) ru [Tok]
                                 d : d - 1
                             zo d > 0 ka k : k + 1
                         zo d > 0 ka drun mis(line, col + (j - i), "a [[ in this text is never closed with ]] (write [[[[ for a real bracket)")
-                        zo buf =/= ""
-                            ps.pon(buf)
+                        zo bits.lar > 0
+                            ps.pon(bits.jun(""))
                             pc.pon(nai)
                             pl.pon(0)
                             pcc.pon(0)
-                        buf : ""
+                        bits.vas()
                         ps.pon(src[j + 1 tai k])
                         pc.pon(ya)
                         pl.pon(line)
@@ -288,18 +289,22 @@ olo lexi(src ser, l0 tal, c0 tal, inline vis) ru [Tok]
                         j : k + 1
                 zal zo ch = "]]"
                     zo j + 1 < n ek src[j + 1] = "]]"
-                        buf : buf + "]]"
+                        bits.pon("]]")
                         j : j + 2
                     zal
                         drun mis(line, col + (j - i), "a lone ]] in text must be written ]]]]")
                 zal
-                    buf : buf + ch
-                    j : j + 1
+                    ~ a run of ordinary characters is copied in one piece
+                    sil k : j + 1
+                    lum k < n ek src[k] =/= "\"" ek src[k] =/= "\\" ek src[k] =/= "[[" ek src[k] =/= "]]" ek src[k] =/= "\n"
+                        k : k + 1
+                    bits.pon(src[j tai k])
+                    j : k
             zo ps.lar = 0
-                toks.pon(Tok(k: "text", s: buf, line: line, col: col, a: i, b: j))
+                toks.pon(Tok(k: "text", s: bits.jun(""), line: line, col: col, a: i, b: j))
             zal
-                zo buf =/= ""
-                    ps.pon(buf)
+                zo bits.lar > 0
+                    ps.pon(bits.jun(""))
                     pc.pon(nai)
                     pl.pon(0)
                     pcc.pon(0)
@@ -1201,6 +1206,8 @@ kel Gen
     ocode [[tal]] : []
     olines [[tal]] : []
     onames [[ser]] : []
+    optypes [[tal]] : []
+    oret [tal] : []
     ~ the function being written
     code [tal] : []
     lns [tal] : []
@@ -1670,7 +1677,7 @@ kel Gen
         zal zo t = 3
             em1!("CONST", ktext!(""))
         zal zo tk[t] = "list"
-            em1!("LIST", 0)
+            em2!("LIST", 0, t)
         zal
             em2!("CALL", shinit[tsh[t]], 0)
 
@@ -1969,7 +1976,7 @@ kel Gen
                 patch!(jj)
             em1!("LOAD", si)
             em1!("LOAD", sst)
-            em!("ADDR")
+            em!("ADDI")
             em1!("STORE", si)
             em1!("JMP", top)
             patch!(jf)
@@ -2009,7 +2016,7 @@ kel Gen
                 patch!(jj)
             em1!("LOAD", sn)
             em1!("INT", 1)
-            em!("ADDR")
+            em!("ADDI")
             em1!("STORE", sn)
             em1!("JMP", top2)
             patch!(jf2)
@@ -2604,7 +2611,7 @@ kel Gen
                 ln : nd.line
                 copyif!(tel[want])
             ln : nd.line
-            em1!("LIST", nd.kids.lar)
+            em2!("LIST", nd.kids.lar, want)
             tem want
         zo nd.kids.lar = 0 ka drun mis(nd.line, nd.col, "can't tell what [[]] holds here — give it a type, like ven xs [[tal]] : [[]]")
         sil el : -1
@@ -2618,8 +2625,9 @@ kel Gen
                 el : unify!(el, t, it, "list items")
         zo el = 4 ka drun mis(nd.line, nd.col, "a list can't hold nothing")
         ln : nd.line
-        em1!("LIST", nd.kids.lar)
-        tem tlist!(el)
+        ven lt : tlist!(el)
+        em2!("LIST", nd.kids.lar, lt)
+        tem lt
 
     olo shapelit!(nd Node) ru tal
         ven si : shn.ken(nd.s)
@@ -2865,7 +2873,9 @@ kel Gen
         inmain : main
         fnm : name
 
-    olo store!(at tal, name ser, short ser, kind ser, nparams tal)
+    olo store!(at tal, name ser, short ser, kind ser, nparams tal, pts [tal], rt tal)
+        optypes[at] : pts
+        oret[at] : rt
         oname[at] : name
         oshort[at] : short
         okind[at] : kind
@@ -2889,7 +2899,7 @@ kel Gen
                 def!(ft)
         em2!("MAKE", sht[si], shft[si].lar)
         em!("RETV")
-        store!(shinit[si], shn[si] + " defaults", shn[si], "init", 0)
+        store!(shinit[si], shn[si] + " defaults", shn[si], "init", 0, [], sht[si])
 
     olo compilefn!(fi tal)
         ven nd : fnode[fi]
@@ -2957,7 +2967,11 @@ kel Gen
         zal
             em!("RET")
         zo ret =/= 4 ek na rets(nd.kids[4]) ka drun mis(nd.line, nd.col, "'" + fname[fi] + "' can reach its end without tem (it promises a " + tkey[ret] + ")")
-        store!(fseed[fi], who, fname[fi], zo owner >= 0 ka "method" zal "fn", nparams)
+        ven pts [tal] : []
+        zo owner >= 0 ka pts.pon(sht[owner])
+        pas t ov fpt[fi]
+            pts.pon(t)
+        store!(fseed[fi], who, fname[fi], zo owner >= 0 ka "method" zal "fn", nparams, pts, fret[fi])
 
     olo compilemain!(items [Node])
         reset!(-1, nai, 4, ya, "top level")
@@ -2965,7 +2979,7 @@ kel Gen
             zo it.k =/= "kel" ek it.k =/= "olo" ek it.k =/= "mira" ka st!(it)
         em!("RET")
         unused!(0)
-        store!(0, "top level", "top level", "main", 0)
+        store!(0, "top level", "top level", "main", 0, [], 4)
 
     olo build!(items [Node])
         reg!(items)
@@ -2986,6 +3000,8 @@ kel Gen
             oshort.pon("")
             okind.pon("")
             oparams.pon(0)
+            optypes.pon([])
+            oret.pon(4)
             oslots.pon(0)
             ocode.pon([])
             olines.pon([])
@@ -3015,8 +3031,8 @@ kel Gen
                 ts.pon("{\"k\":" + jq(k) + "}")
         ven fns [ser] : []
         pas i, nm ov oname
-            fns.pon("{\"name\":" + jq(nm) + ",\"short\":" + jq(oshort[i]) + ",\"kind\":" + jq(okind[i]) + ",\"params\":" + (oparams[i] tu ser) + ",\"slots\":" + (oslots[i] tu ser) + ",\"code\":[[" + ocode[i].jun(",") + "]],\"lines\":[[" + olines[i].jun(",") + "]],\"names\":[[" + jqs(onames[i]) + "]]}")
-        tem "{\"magic\":\"indigent-seed\",\"version\":1,\"types\":[[" + ts.jun(",") + "]],\"consts\":[[" + cv.jun(",") + "]],\"fns\":[[" + fns.jun(",") + "]]}"
+            fns.pon("{\"name\":" + jq(nm) + ",\"short\":" + jq(oshort[i]) + ",\"kind\":" + jq(okind[i]) + ",\"params\":" + (oparams[i] tu ser) + ",\"slots\":" + (oslots[i] tu ser) + ",\"code\":[[" + ocode[i].jun(",") + "]],\"lines\":[[" + olines[i].jun(",") + "]],\"names\":[[" + jqs(onames[i]) + "]],\"ptypes\":[[" + optypes[i].jun(",") + "]],\"ret\":" + (oret[i] tu ser) + "}")
+        tem "{\"magic\":\"indigent-seed\",\"version\":2,\"types\":[[" + ts.jun(",") + "]],\"consts\":[[" + cv.jun(",") + "]],\"fns\":[[" + fns.jun(",") + "]]}"
 
 ~ ---------------------------------------------------------------- run
 
