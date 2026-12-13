@@ -1,0 +1,46 @@
+shape In
+    v: int
+shape Out
+    inner: In
+    tags: [text] = []
+    fn bump!()
+        inner.v += 1
+    fn reset!()
+        self = Out(inner: In(v: 0))
+~o = Out(inner: In(v: 1))
+o.bump!()
+~xs = [o, o]
+xs[0].inner.v = 50
+xs[1].bump!()
+say "{o} {xs}"
+ys = xs[0..<2]
+ys[0].inner.v = 99
+say "{xs[0].inner.v} {ys[0].inner.v}"
+zs = xs.reversed()
+zs[0].inner.v = 7
+say "{xs[1].inner.v} {zs[0].inner.v}"
+o.reset!()
+say o
+fn twice(~n: int) -> int
+    gives result == n * 2
+    n = n + n
+    return n
+say twice(4)
+fn bad(~n: int) -> int
+    gives result > n
+    n = 100
+    return 5
+~total = 0
+for i in 0..<5
+    for j in 0..<5
+        if j > i then stop
+        if j == 1 then skip
+        total += j
+say total
+for i, w in ["a", "b"]
+    write "{i}{w} "
+say
+grid = fill(2, fill(2, 0))
+grid[0][1] = 5
+say grid
+say bad(1)

@@ -1,0 +1,3 @@
+~xs = [1]
+say xs.pop()
+say xs.pop()

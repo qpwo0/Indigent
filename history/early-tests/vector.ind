@@ -1,0 +1,21 @@
+shape Vec
+    x: real
+    y: real
+
+    fn length() -> real = math.sqrt(x * x + y * y)
+
+    fn plus(other: Vec) -> Vec = Vec(x: x + other.x, y: y + other.y)
+
+    fn scale!(k: real)
+        x *= k
+        y *= k
+
+a = Vec(x: 3, y: 4)
+~b = a                -- a copy: changing b leaves a alone
+b.scale!(2)
+
+say a
+say b
+say "length of a: {a.length()}"
+say "a + b = {a.plus(b)}"
+say "a == Vec(x: 3, y: 4)? {a == Vec(x: 3, y: 4)}"

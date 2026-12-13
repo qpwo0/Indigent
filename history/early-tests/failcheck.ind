@@ -1,0 +1,6 @@
+fn find_user(id: int) -> text
+    if id == 1 then return "ada"
+    fail "no user with id {id}"
+say find_user(1)
+check 2 + 2 == 4, "maths broke"
+say find_user(7)

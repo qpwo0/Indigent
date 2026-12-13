@@ -1,0 +1,93 @@
+shape Item
+    name: text
+    qty: int = 1
+    prices: [real] = []
+~it = Item(name: "pen")
+say it
+it.prices.add(1.5)
+it.prices.add(0.1 + 0.2)
+say it
+items: [Item] = []
+items.add(it)
+items[0].qty = 9
+say "{it.qty} {items[0].qty}"
+say fill(2, Item(name: "x"))
+say 7 / 2
+say 7.0 / 2
+say -7 % 3
+say 3.99 as int
+say (7 as real) / 2
+say 1e20
+say 123456789012345.0
+say 1234567890123456.0
+say 0.00001
+say 0.000001
+say math.round(2.5)
+say math.round(-2.5)
+say math.max(3, 9)
+say math.abs(-4.5)
+say math.pi
+say 1.0 / 0
+say true and not false
+say "abc" == "ab" + "c"
+say "apple" < "banana"
+say " hi  ".trim() + "|"
+say "Hello"[1..<4]
+say "Hello"[1..3]
+say "Hello".find("l")
+say "a-b-c".replace("-", "+")
+say "ab".repeat(3)
+say (" 42 " as int) + 1
+say ("2.5" as real) * 2
+~s = ""
+for c in "xyz"
+    s = c + s
+say s
+~grid: [[int]] = []
+for r in 0..<3
+    ~row: [int] = []
+    for c in 0..<3
+        row.add(r * 3 + c)
+    grid.add(row)
+say grid
+say grid == [[0, 1, 2], [3, 4, 5], [6, 7, 8]]
+~k = 0
+while true
+    k += 1
+    if k == 2 then skip
+    if k > 4 then stop
+    write "{k} "
+say
+for i in 10..0 by -3
+    write "{i} "
+say
+repeat 3
+    write "hi "
+say
+~l = [5, 6]
+l.insert(0, 4)
+l.insert(3, 7)
+l.remove(1)
+say "{l} {l.find(7)} {l.has(5)} {l[1..<3]} {l.reversed()}"
+flag = true
+say match flag
+    true -> "yes"
+    false -> "no"
+word = "beta"
+say match word
+    "alpha" -> 1
+    "beta" -> 2
+    else -> 0
+say [1.5, 2] == [1.5, 2.0]
+say "{{braces}} and {1 + 1}"
+say if flag then 1 else 2.5
+nums = [4, 1, 3]
+say "{nums.sum()} {nums.min()} {nums.max()} {nums.sorted()} {[2.5, 1.0].sum()}"
+say ["pear", "fig", "apple"].sorted()
+if flag then say "inline if" else say "never"
+if not flag
+    say "no"
+else if k > 100
+    say "big"
+else
+    say "else branch"

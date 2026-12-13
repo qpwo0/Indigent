@@ -1,0 +1,19 @@
+shape Counter
+    label: text
+    count: int = 0
+    fn tick!()
+        count += 1
+    fn tick_times!(n: int)
+        needs n >= 0
+        repeat n
+            tick!()
+    fn show() -> text = "{label}: {count}"
+
+~c = Counter(label: "clicks")
+c.tick_times!(3)
+c.tick!()
+say c.show()
+~many = [Counter(label: "a"), Counter(label: "b")]
+many[1].tick_times!(2)
+say many
+c.tick_times!(-1)

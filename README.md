@@ -29,6 +29,9 @@ The language was first called Sprout. The same version under its old name is tag
 | `playground/` | The browser playground; serve the folder and open `index.html` |
 | `t5/`, `t6/`, `t7/`, `t8/` | Test programs: the language core; units and ranges; the flexible features; C's logic |
 | `selftest.js`, `t6test.js`, `t7test.js`, `t8test.js`, `javatest.js` | The test runners |
+| `java/examples/` | Example programs for the Java VM |
+| `releases/` | `indigent-v1.zip` and the earlier `sprout-foundation.zip` |
+| `history/` | Earlier stages of the language (Sprout), kept for reference; not used by anything current |
 | `bootstrap/` | The retired JavaScript compiler and its VM: the reference for `selftest.js` and the independent build for `security/ddc.js` |
 | `security/` | Attack, fuzzing and parity tests, and the trusting-trust check |
 | `SECURITY.md` | How languages are attacked, what Indigent does about each way in, and what lies outside its reach |

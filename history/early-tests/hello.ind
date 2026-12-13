@@ -1,0 +1,7 @@
+-- Top-level code runs from the top. Text fills in {values} by itself.
+name = "world"
+say "Hello, {name}!"
+
+apples = 3
+price = 0.5
+say "{apples} apples cost {apples * price} euros"

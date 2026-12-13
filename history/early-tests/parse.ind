@@ -1,0 +1,2 @@
+say ("12" as int) + 1
+say "twelve" as int
