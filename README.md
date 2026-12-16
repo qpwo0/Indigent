@@ -1,4 +1,4 @@
-# Indigent — foundation
+# Indigent — foundation claude
 
 This folder holds Indigent, saved on 11 December 2026. Each saved stage is a tag in this
 folder's git history:
