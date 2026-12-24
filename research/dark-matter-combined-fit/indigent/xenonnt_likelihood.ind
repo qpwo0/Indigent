@@ -1,0 +1,67 @@
+~ Independent evaluation of the XENONnT binned likelihood at given nuisance values.
+~ Input: nbins (per run), s, then for each run: livetime, then per bin the counts and the
+~ templates wimp b8 ac er rg (events per tonne-year at the given light/charge yields);
+~ then b8 ac0 ac1 er nr eff multipliers and their uncertainties, then t_ly t_qy.
+~ NLL = sum (mu - n ln mu) + constraint terms.
+olo lnx(x0 dek) ru dek
+    sil x : x0
+    sil e : 0
+    lum x >= 2.0
+        x : x / 2.0
+        e : e + 1
+    lum x < 1.0
+        x : x * 2.0
+        e : e - 1
+    sil y : (x - 1.0) / (x + 1.0)
+    sil s : 0.0
+    sil p : y
+    sil k : 1
+    lum k < 200
+        s : s + p / (k tu dek)
+        p : p * y * y
+        k : k + 2
+    sil y3 : 1.0 / 3.0
+    sil s2 : 0.0
+    sil p2 : y3
+    k : 1
+    lum k < 200
+        s2 : s2 + p2 / (k tu dek)
+        p2 : p2 * y3 * y3
+        k : k + 2
+    tem 2.0 * s + (e tu dek) * 2.0 * s2
+ven raw : kiri().sek(" ")
+sil w [dek] : []
+pas t ov raw
+    ven u : t.lis()
+    zo u =/= "" ka w.pon(u tu dek)
+ven nb : w[0] tu tal
+ven sig : w[1]
+~ read both runs first, the nuisances follow them
+ven per : 1 + 6 * nb
+ven nuis0 : 2 + 2 * per
+ven b8 : w[nuis0]
+ven ac0 : w[nuis0 + 1]
+ven ac1 : w[nuis0 + 2]
+ven er : w[nuis0 + 3]
+ven nr : w[nuis0 + 4]
+ven eff : w[nuis0 + 5]
+sil total : 0.0
+pas r ov 0 tai 2
+    ven base : 2 + r * per
+    ven live : w[base]
+    sil ac : ac0
+    zo r = 1 ka ac : ac1
+    pas i ov 0 tai nb
+        ven o : base + 1 + 6 * i
+        ven cnt : w[o]
+        ven mu : live * (eff * (sig * w[o + 1] + b8 * w[o + 2]) + ac * w[o + 3] + er * w[o + 4] + nr * w[o + 5])
+        total : total + mu - cnt * lnx(mu)
+sil cons : 0.0
+pas k ov 0 tai 6
+    ven v : w[nuis0 + k]
+    ven sd : w[nuis0 + 6 + k]
+    cons : cons + 0.5 * ((v - 1.0) / sd) * ((v - 1.0) / sd)
+ven tly : w[nuis0 + 12]
+ven tqy : w[nuis0 + 13]
+cons : cons + 0.5 * (tly * tly + tqy * tqy)
+kan "nll [total + cons]"

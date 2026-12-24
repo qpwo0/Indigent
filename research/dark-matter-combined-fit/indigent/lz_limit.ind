@@ -1,0 +1,100 @@
+~ Independent check of the LZ WIMP limit (asymptotic one-sided 90 % CL), written from scratch.
+~ Input: n, expected 8B count, critical q, then per event: f_signal f_ER f_8B f_flat.
+~ The ER and flat 'other' counts are profiled with EM updates (mu_k <- sum mu_k f_k / lambda);
+~ the best-fit signal by golden section, the limit by bisection on q(mu) = critical q.
+~ ln(x) is computed here: x = m * 2^k with m in [1, 2), ln m = 2 atanh((m - 1) / (m + 1)).
+olo atanh2(y dek) ru dek
+    sil s : 0.0
+    sil p : y
+    ven y2 : y * y
+    sil k : 1
+    lum k < 200
+        s : s + p / (k tu dek)
+        p : p * y2
+        k : k + 2
+    tem 2.0 * s
+olo ln(x0 dek) ru dek
+    sil x : x0
+    sil e : 0
+    lum x >= 2.0
+        x : x / 2.0
+        e : e + 1
+    lum x < 1.0
+        x : x * 2.0
+        e : e - 1
+    tem atanh2((x - 1.0) / (x + 1.0)) + (e tu dek) * atanh2(1.0 / 3.0)
+~ profile: returns [nll, mu_ER, mu_other] for a fixed signal count, starting from (mer0, mo0)
+olo pnll(mus dek, mer0 dek, mo0 dek, nb8 dek, fs [dek], fe [dek], fb [dek], ff [dek]) ru [dek]
+    ven n : fs.lar
+    sil mer : mer0
+    sil mo : mo0
+    sil it : 0
+    sil change : 1.0
+    lum it < 5000 ek change > 0.000000000001
+        sil ae : 0.0
+        sil ao : 0.0
+        pas i ov 0 tai n
+            ven lam : mus * fs[i] + mer * fe[i] + nb8 * fb[i] + mo * ff[i]
+            ae : ae + mer * fe[i] / lam
+            ao : ao + mo * ff[i] / lam
+        sil d1 : ae - mer
+        zo d1 < 0.0 ka d1 : 0.0 - d1
+        sil d2 : ao - mo
+        zo d2 < 0.0 ka d2 : 0.0 - d2
+        change : d1 + d2
+        mer : ae
+        mo : ao
+        it : it + 1
+    sil sl : 0.0
+    pas i ov 0 tai n
+        sl : sl + ln(mus * fs[i] + mer * fe[i] + nb8 * fb[i] + mo * ff[i])
+    tem [mus + mer + nb8 + mo - sl, mer, mo]
+ven raw : kiri().sek(" ")
+sil w [ser] : []
+pas t ov raw
+    ven u : t.lis()
+    zo u =/= "" ka w.pon(u)
+ven n : w[0] tu tal
+ven nb8 : w[1] tu dek
+ven qcrit : w[2] tu dek
+sil fs [dek] : []
+sil fe [dek] : []
+sil fb [dek] : []
+sil ff [dek] : []
+pas i ov 0 tai n
+    fs.pon(w[3 + 4 * i] tu dek)
+    fe.pon(w[4 + 4 * i] tu dek)
+    fb.pon(w[5 + 4 * i] tu dek)
+    ff.pon(w[6 + 4 * i] tu dek)
+sil mer : n tu dek
+sil mo : 1.0
+ven r0 : pnll(0.0, mer, mo, nb8, fs, fe, fb, ff)
+mer : r0[1]
+mo : r0[2]
+sil a : 0.0
+sil b : 10.0
+ven gr : 0.6180339887498949
+sil step : 0
+lum step < 60
+    ven c : b - gr * (b - a)
+    ven d : a + gr * (b - a)
+    ven rc : pnll(c, mer, mo, nb8, fs, fe, fb, ff)
+    ven rd : pnll(d, mer, mo, nb8, fs, fe, fb, ff)
+    zo rc[0] < rd[0] ka b : d zal a : c
+    step : step + 1
+sil muhat : (a + b) / 2.0
+sil nmin : pnll(muhat, mer, mo, nb8, fs, fe, fb, ff)[0]
+zo r0[0] <= nmin ka muhat : 0.0
+zo r0[0] <= nmin ka nmin : r0[0]
+sil lo : muhat
+sil hi : 50.0
+step : 0
+lum step < 60
+    ven mid : (lo + hi) / 2.0
+    ven rm : pnll(mid, mer, mo, nb8, fs, fe, fb, ff)
+    zo 2.0 * (rm[0] - nmin) < qcrit ka lo : mid zal hi : mid
+    step : step + 1
+kan "muhat [muhat]"
+kan "nllmin [nmin]"
+kan "upper [(lo + hi) / 2.0]"
+kan "mu_er [r0[1]]"

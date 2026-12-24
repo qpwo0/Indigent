@@ -1,0 +1,76 @@
+~ Independent check of the global combination: given each experiment's profile curve
+~ q_i(s) on a common grid of s (cross-section / 1e-45 cm2), form q = sum q_i, subtract its
+~ minimum, and find where q first rises above the threshold, interpolating in log s.
+~ Input: n, threshold, then s[0..n-1], then three blocks of n values (LZ, XENONnT, XENON1T).
+olo lnx(x0 dek) ru dek
+    sil x : x0
+    sil e : 0
+    lum x >= 2.0
+        x : x / 2.0
+        e : e + 1
+    lum x < 1.0
+        x : x * 2.0
+        e : e - 1
+    sil y : (x - 1.0) / (x + 1.0)
+    sil s : 0.0
+    sil p : y
+    sil k : 1
+    lum k < 200
+        s : s + p / (k tu dek)
+        p : p * y * y
+        k : k + 2
+    sil y3 : 1.0 / 3.0
+    sil s2 : 0.0
+    sil p2 : y3
+    k : 1
+    lum k < 200
+        s2 : s2 + p2 / (k tu dek)
+        p2 : p2 * y3 * y3
+        k : k + 2
+    tem 2.0 * s + (e tu dek) * 2.0 * s2
+olo expx(x dek) ru dek
+    ~ e^x by halving down to a small argument, Taylor series, then squaring back up
+    sil y : x
+    sil h : 0
+    lum y > 0.5 ul y < -0.5
+        y : y / 2.0
+        h : h + 1
+    sil t : 1.0
+    sil s : 1.0
+    sil k : 1
+    lum k < 40
+        t : t * y / (k tu dek)
+        s : s + t
+        k : k + 1
+    lum h > 0
+        s : s * s
+        h : h - 1
+    tem s
+ven raw : kiri().sek(" ")
+sil w [ser] : []
+pas t ov raw
+    ven u : t.lis()
+    zo u =/= "" ka w.pon(u)
+ven n : w[0] tu tal
+ven thr : w[1] tu dek
+sil s [dek] : []
+sil q [dek] : []
+pas i ov 0 tai n
+    s.pon(w[2 + i] tu dek)
+pas i ov 0 tai n
+    q.pon((w[2 + n + i] tu dek) + (w[2 + 2 * n + i] tu dek) + (w[2 + 3 * n + i] tu dek))
+sil qmin : q[0]
+sil kmin : 0
+pas i ov 0 tai n
+    zo q[i] < qmin ka kmin : i
+    zo q[i] < qmin ka qmin : q[i]
+sil j : kmin
+lum j < n ek q[j] - qmin <= thr
+    j : j + 1
+zo j >= n ka kan "upper none"
+zo j < n
+    ven a : q[j - 1] - qmin
+    ven b : q[j] - qmin
+    ven la : lnx(s[j - 1])
+    ven lb : lnx(s[j])
+    kan "upper [expx(la + (thr - a) / (b - a) * (lb - la))]"

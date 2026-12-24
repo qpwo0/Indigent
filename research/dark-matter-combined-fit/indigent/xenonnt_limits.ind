@@ -1,0 +1,33 @@
+~ Exact separability limit from binned templates (XENONnT), recomputed independently.
+~ Input: n, then n signal shares, then n background shares (each list sums to 1).
+~ Boxes are ranked by signal/background ratio, compared by cross-multiplication (no division).
+~ ROC area = sum over signal boxes of ps_i * (background in lower-ranked boxes + half of tied ones).
+~ Best balanced accuracy = 1/2 + 1/4 * sum |ps - pb|.
+ven raw : kiri().sek(" ")
+sil words [ser] : []
+pas w ov raw
+    ven t : w.lis()
+    zo t =/= "" ka words.pon(t)
+ven n : words[0] tu tal
+sil ps [dek] : []
+sil pb [dek] : []
+pas i ov 1 ta n
+    ps.pon(words[i] tu dek)
+pas i ov n + 1 ta 2 * n
+    pb.pon(words[i] tu dek)
+sil auc : 0.0
+sil tv : 0.0
+pas i ov 0 tai n
+    sil lower : 0.0
+    sil tied : 0.0
+    pas j ov 0 tai n
+        ven lhs : ps[j] * pb[i]
+        ven rhs : ps[i] * pb[j]
+        zo lhs < rhs ka lower : lower + pb[j]
+        zo lhs = rhs ek (ps[j] > 0.0 ul pb[j] > 0.0) ka tied : tied + pb[j]
+    auc : auc + ps[i] * (lower + 0.5 * tied)
+    sil d : ps[i] - pb[i]
+    zo d < 0.0 ka d : 0.0 - d
+    tv : tv + d
+kan "auc [auc]"
+kan "bacc [0.5 + 0.25 * tv]"

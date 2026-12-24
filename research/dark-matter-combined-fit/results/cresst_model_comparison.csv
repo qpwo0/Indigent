@@ -1,0 +1,6 @@
+model,balanced_accuracy,roc_area
+pulse samples only (128),0.9363618475966444,0.9689870672536326
+"features only, same 200k records",0.9296253975860755,0.9834171591328619
+pulse samples + features,0.9313459065490307,0.9866348107407154
+"features only, all 979k records (chosen by grouped CV)",0.9382665959612406,0.9856404480646302
+CRESST best neural network (Angloher et al. 2023),0.932,

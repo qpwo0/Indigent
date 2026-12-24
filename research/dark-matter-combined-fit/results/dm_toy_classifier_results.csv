@@ -1,0 +1,10 @@
+kind,method,signal_labels,accuracy,auc,bkg_accept_at_90pct_sig
+ceiling,Bayes-optimal (true densities),n/a,0.9897233333333333,0.9968095585185186,0.008240740740740741
+supervised,"Decision tree, depth 7, 8k events (earlier setup)",yes,0.9885,0.995097941111111,0.008646651860193528
+supervised,"Gradient boosting, 400k events",yes,0.9892733333333333,0.9966002557407408,0.008661728395061729
+"unsupervised, outlier",Isolation forest (outlier),no,0.9018133333333334,0.8960160462962963,0.2793555555555556
+"unsupervised, outlier",Local outlier factor (outlier),no,0.86378,0.7664104087654321,0.5513777777777777
+"unsupervised, outlier","Background density, low = anomalous",no,0.9053866666666667,0.9254677243209879,0.17188148148148147
+"unsupervised, density ratio","Data vs background reference, 10.0% signal in data",no,0.98348,0.9965771256172841,0.008681481481481481
+"unsupervised, density ratio","Data vs background reference, 2.0% signal in data",no,0.98269,0.9946229856790124,0.009132193732193735
+"unsupervised, density ratio","Data vs background reference, 0.5% signal in data",no,0.9676366666666667,0.9577782061111111,0.09048027562446168

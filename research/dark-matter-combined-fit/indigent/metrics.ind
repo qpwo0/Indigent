@@ -1,0 +1,45 @@
+~ Independent check of classifier metrics, in exact integer arithmetic.
+~ Input: ns nb thr, then ns signal scores, then nb background scores (all integers).
+~ ROC area: every signal-background pair, ties count half (Mann-Whitney).
+~ Balanced accuracy at thr: a score above thr is called signal.
+~ Leakage: background scores above the lower median of the signal scores.
+ven raw : kiri().sek(" ")
+sil nums [tal] : []
+pas w ov raw
+    ven t : w.lis()
+    zo t =/= "" ka nums.pon(t tu tal)
+ven ns : nums[0]
+ven nb : nums[1]
+ven thr : nums[2]
+sil s [tal] : []
+pas i ov 3 tai 3 + ns
+    s.pon(nums[i])
+sil b [tal] : []
+pas i ov 3 + ns tai 3 + ns + nb
+    b.pon(nums[i])
+ven ss : s.ord()
+ven bs : b.ord()
+sil below : 0
+sil same : 0
+sil nlt : 0
+sil nle : 0
+pas x ov ss
+    lum nlt < nb ek bs[nlt] < x
+        nlt : nlt + 1
+    lum nle < nb ek bs[nle] <= x
+        nle : nle + 1
+    below : below + nlt
+    same : same + (nle - nlt)
+sil tp : 0
+pas x ov s
+    tp : tp + (x > thr)
+sil tn : 0
+pas x ov b
+    tn : tn + (x <= thr)
+ven med : ss[(ns - 1) / 2]
+sil leak : 0
+pas x ov b
+    leak : leak + (x > med)
+kan "auc [2 * below + same] / [2 * ns * nb]"
+kan "bacc [tp * nb + tn * ns] / [2 * ns * nb]"
+kan "leak [leak] / [nb]"
