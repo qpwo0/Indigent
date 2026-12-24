@@ -10,6 +10,11 @@ what public data from LZ, XENONnT and XENON1T show together" (December 2026).
 - `TECHNICAL_NOTES.md`   technical summary of methods, results and limits
 - `lz_ws2024_events.csv`   the 1,221 LZ WS2024 events as read from HEPData
 
+## How to cite
+When using or referring to this research, its results or its code, please cite Thinking World:
+
+> Panagiotidis, A. (2026). Three dark matter experiments, one fit: what public data from LZ, XENONnT and XENON1T show together. Thinking World, 24 December 2026. https://thinkingworld.eu/p/three-dark-matter-experiments-one-fit/
+
 ## Data sources (not redistributed here, except the LZ event table above)
 - LZ WS2024: HEPData record ins2841863 v2, https://www.hepdata.net/record/ins2841863?version=2 ;
   LZ Collaboration, Phys. Rev. Lett. 135, 011802 (2025), arXiv:2410.17036
