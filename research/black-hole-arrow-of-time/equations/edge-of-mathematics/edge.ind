@@ -57,20 +57,3 @@ pas p ov 0 tai 64
             zo s % 2 =/= c % 2
                 fails : fails + 1
 kan "parity lemma: [cases] cases, [fails] failures"
-~ 3. Busy beaver, four states: 1RB1LB 1LA0LC 1RZ1LD 1RD0RA
-ven wr : [1, 1, 1, 0, 1, 1, 1, 0]
-ven mv : [1, 0 - 1, 0 - 1, 0 - 1, 1, 0 - 1, 1, 1]
-ven nx : [1, 1, 0, 2, 4, 3, 3, 0]
-sil tape [tal] : []
-pas i ov 0 tai 200
-    tape.pon(0)
-sil pos : 100
-sil st : 0
-sil steps : 0
-lum st < 4
-    ven k : 2 * st + tape[pos]
-    tape[pos] : wr[k]
-    pos : pos + mv[k]
-    st : nx[k]
-    steps : steps + 1
-kan "busy beaver, 4 states: halts after [steps] steps"
