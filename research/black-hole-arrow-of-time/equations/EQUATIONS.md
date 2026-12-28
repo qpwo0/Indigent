@@ -2,6 +2,8 @@
 
 Everything this research can put into a formula, with the standing of each one. Companion to the article [Black hole light climbs slowly and falls fast](https://www.thinkingworld.org/p/black-hole-light-climbs-slowly-falls-fast/).
 
+This page has two separate parts: the black hole equations (1 to 16), and [the edge of mathematics](#the-edge-of-mathematics), a different project.
+
 **Standing**
 
 - **Proven**: checked by machine in Lean, with no gaps. It holds in the model, under the assumptions named.
@@ -214,3 +216,214 @@ In words: the outermost zones dim when their supply rises, and the hot light fal
 The exact forms in 2 to 4 were not found in earlier literature searches. "New" on equations 5 to 10 means new in this project: the literature has not been searched for them yet. The travelling flow itself goes back to Lyubarskii (1997), and Ingram and van der Klis (2013) worked out its power spectrum exactly.
 
 Please cite: Panagiotidis, A. (2026). Black hole light climbs slowly and falls fast: what falling matter proves, predicts and leaves open. Thinking World, 28 December 2026.
+
+---
+
+# The edge of mathematics
+
+A separate project from the black hole work above. It takes eleven questions at the frontier of mathematics and keeps what can be proven in a small space. These are known theorems, retold and credited. None is claimed as new.
+
+**Standing here**
+
+- **Proven in Lean**: accepted by Lean 4.36.0 with Mathlib, with no gaps and only its three standard axioms. The name in brackets is the theorem in [`EdgeOfMathematics.lean`](edge-of-mathematics/EdgeOfMathematics.lean).
+- **By hand**: a full argument exists, but no machine has checked it.
+- **Cited**: proven by others and not checked here.
+
+The sources sit in fold-out boxes. Each label says what is inside.
+
+## E1. The Jacobian conjecture is false in three dimensions
+
+$$\begin{aligned} f_1&=(1+xy)^3z+y^2(1+xy)(4+3xy)\\ f_2&=y+3x(1+xy)^2z+3xy^2(4+3xy)\\ f_3&=2x-3x^2y-x^3z\end{aligned}$$
+
+$$\boxed{\,\det JF=-2\quad\text{everywhere, yet}\quad F(0,0,-\tfrac14)=F(1,-\tfrac32,\tfrac{13}2)=F(-1,\tfrac32,\tfrac{13}2)=(-\tfrac14,0,0)\,}$$
+
+**Proven in Lean** (`jacobian_det`, `collision`). What still holds:
+
+- One dimension: $f'=a$ constant gives $f(x)=ax+b$. **Proven in Lean** (`keller_dim_one`).
+- Degree at most 2, any dimension: $F(q)-F(p)=JF\big(\tfrac{p+q}2\big)(q-p)$, so no two points collide. **Proven in Lean** (`quadratic_injective`).
+
+Still open: two dimensions.
+
+<details>
+<summary><b>Sources for E1: who found the counterexample, and the degree 2 theorem</b></summary>
+
+- [Gao 2026](https://doi.org/10.48550/arXiv.2608.00222): account of Alpöge's counterexample of 19 July 2026, found with Claude
+- [A 2026 paper that quotes the formula](https://arxiv.org/pdf/2608.19069), from which it was copied
+- [Wang 1980](https://doi.org/10.1016/0021-8693%2880%2990233-1): maps of degree at most 2
+
+</details>
+
+## E2. Cycle double covers
+
+Give each edge $e$ of a graph with three edges at every vertex a nonzero triple of bits $\varphi(e)$, adding to zero at each vertex. If $h_1+h_2+h_3=0$ and $h_i\cdot\varphi_i=0$ at a vertex, then
+
+$$\boxed{\,h_1\cdot\varphi_2\;\equiv\;\text{number of nonzero }h_i\pmod 2\,}$$
+
+Summed over the graph, each edge counts twice, so the total is 0 and the equations for the cover always have a solution. Every edge then gets exactly two of eight labels, and each label occurs an even number of times at every vertex.
+
+**Proven in Lean**: the rule (`parity`), the solution (`system_solvable`) and the cover (`cycle_double_cover`). The labels $\varphi$ exist by Jaeger's 8-flow theorem, **cited**. The step from any graph without bridges to three edges at every vertex is **by hand**.
+
+<details>
+<summary><b>Sources for E2: the 2026 proof, its full Lean version, and the 8-flow theorem</b></summary>
+
+- [Oum 2026](https://doi.org/10.48550/arXiv.2607.16356): exposition of the proof OpenAI announced in July 2026
+- [Bajpai, Carmesin and Okur 2026](https://doi.org/10.5281/zenodo.21410822): complete Lean version
+- [Jaeger 1979](https://doi.org/10.1016/0095-8956%2879%2990057-1): the 8-flow theorem
+
+</details>
+
+## E3. Unit distances in the plane
+
+Most pairs at distance exactly 1 among $n$ points:
+
+$$\tfrac12\,n\log_2n\;\le\;u(n)\;\le\;4n^{4/3}+5n$$
+
+The left side holds for $n=2^k$. **By hand**, both sides. **Cited**: $u(n)>n^{1.014}$ for arbitrarily large $n$, which refutes a guess of Erdős.
+
+<details>
+<summary><b>Sources for E3: the disproof of Erdős's guess, the 1.014 bound, and the upper bound</b></summary>
+
+- [Alon and others 2026](https://doi.org/10.48550/arXiv.2605.20695): checked version of OpenAI's disproof
+- [Sawin 2026](https://doi.org/10.48550/arXiv.2605.20579): the exponent 1.014
+- [Székely 1997](https://doi.org/10.1017/S0963548397002976): the crossing argument for the upper bound
+
+</details>
+
+## E4. Kakeya sets over a finite field
+
+If $K$ holds a full line in every direction, in $n$ dimensions over a field with $q$ elements:
+
+$$\boxed{\,|K|\ge\binom{q+n-1}{n}\,}$$
+
+**Proven in Lean** (`dvir`). **Cited**: in ordinary three-dimensional space such sets have full dimension.
+
+<details>
+<summary><b>Sources for E4: the finite field proof and the three-dimensional theorem</b></summary>
+
+- [Dvir 2008](https://doi.org/10.1090/S0894-0347-08-00607-3): the finite field proof
+- [Wang and Zahl 2025](https://doi.org/10.48550/arXiv.2502.17655): ordinary space, three dimensions
+
+</details>
+
+## E5. Ramsey numbers
+
+$$\boxed{\,2^{k/2}<R(k)\le\binom{2k-2}{k-1}\le4^{k-1}\,}$$
+
+**Proven in Lean** (`ramsey_upper`; `ramsey_lower` for $k\ge3$). **Cited**: $R(k)\le(4-\varepsilon)^k$.
+
+<details>
+<summary><b>Sources for E5: the random colouring argument and the first better upper bound</b></summary>
+
+- [Erdős 1947](https://doi.org/10.1090/S0002-9904-1947-08785-1): the lower bound
+- [Campos, Griffiths, Morris and Sahasrabudhe 2026](https://doi.org/10.4007/annals.2026.203.3.4): below 4^k by a fixed factor in the base
+
+</details>
+
+## E6. Union-closed families
+
+If a union-closed family contains a set with one or two elements, one of those elements lies in at least half of its sets. **Proven in Lean** (`singleton_half`, `pair_half`).
+
+For every family, some element lies in at least
+
+$$1-\frac1\varphi=\frac{3-\sqrt5}2=0.3819\ldots\qquad\Big(\varphi=\tfrac{1+\sqrt5}2\Big)$$
+
+of the sets. **By hand**, from one **cited** inequality. Half is the conjecture, and it is open.
+
+<details>
+<summary><b>Sources for E6: the entropy method and the 38.19% inequality</b></summary>
+
+- [Gilmer 2022](https://doi.org/10.48550/arXiv.2211.09055): first fixed percentage
+- [Alweiss, Huang and Sellke 2024](https://doi.org/10.37236/12232): the inequality and the constant
+
+</details>
+
+## E7. No zeros of zeta on the line Re s = 1
+
+$$3+4\cos\theta+\cos2\theta=2(1+\cos\theta)^2\ge0\qquad\Longrightarrow\qquad\boxed{\,\zeta(1+it)\ne0\,}$$
+
+**Proven in Lean** (`three_four_one`; `zeta_line_one`, which uses the proof already in Mathlib). The Riemann hypothesis itself has a Lean proof by others, certified by the Lean and Mathlib teams in November 2026. **Cited**, not rerun here. No refereed publication of it was found.
+
+<details>
+<summary><b>Sources for E7: the certified Lean proof of the Riemann hypothesis, and accounts of it</b></summary>
+
+- [Lean community statement, 21 November 2026](https://leanprover-community.github.io/blog/posts/riemann-hypothesis/)
+- [Banks 2026](https://doi.org/10.48550/arXiv.2612.09198): exposition of the Alpöge and Claude proof
+
+</details>
+
+## E8. Sphere packing in n dimensions
+
+If all centres are at least 2 apart, then around any point $x$, over any finite group of centres,
+
+$$\boxed{\,\sum_i\big(2-|c_i-x|^2\big)\le2\,}$$
+
+**Proven in Lean** (`blichfeldt`). With volumes it gives the upper bound for the share of space that equal balls can fill:
+
+$$2^{-n}\le\Delta_n\le\frac{n+2}2\,2^{-n/2}$$
+
+**By hand**, both sides. **Cited**: lattices that reach order $n^2/2^n$.
+
+<details>
+<summary><b>Sources for E8: the upper bound idea and the best refereed lattices</b></summary>
+
+- [Blichfeldt 1929](https://doi.org/10.1007/BF01454863): the soft ball idea
+- [Klartag 2026](https://doi.org/10.1007/s00222-026-01412-w): lattices of order n²/2ⁿ
+
+</details>
+
+## E9. Matrix multiplication
+
+With $m_1=(a+d)(e+h)$, $m_2=(c+d)e$, $m_3=a(f-h)$, $m_4=d(g-e)$, $m_5=(a+b)h$, $m_6=(c-a)(e+f)$, $m_7=(b-d)(g+h)$:
+
+$$\begin{aligned}m_1+m_4-m_5+m_7&=ae+bg & m_3+m_5&=af+bh\\ m_2+m_4&=ce+dg & m_1-m_2+m_3+m_6&=cf+dh\end{aligned}$$
+
+**Proven in Lean** for entries whose order matters (`strassen`). Seven products in place of eight give $2\le\omega\le\log_27\approx2.807$, **by hand**. **Cited**: $\omega\le9/4$, a preprint with a Lean proof.
+
+<details>
+<summary><b>Sources for E9: Strassen's identity and the 9/4 bound</b></summary>
+
+- [Strassen 1969](https://doi.org/10.1007/BF02165411): the seven products
+- [OpenAI 2026](https://doi.org/10.83295/hmut-cgw9): exponent at most 9/4
+- [Pass 2026](https://doi.org/10.48550/arXiv.2610.28627): an elementary construction
+
+</details>
+
+## E10. The lonely runner
+
+For two speeds $a,b$ with no common factor, some time $m/(a+b)$ puts both runners at least a third of a lap from the start:
+
+$$\exists\,m:\quad\Big\|\tfrac{ma}{a+b}\Big\|\ge\tfrac13,\quad\Big\|\tfrac{mb}{a+b}\Big\|\ge\tfrac13$$
+
+And the bound cannot be better. For speeds $1,\dots,k$ and every time $t$:
+
+$$\min_{1\le m\le k}\|mt\|\le\frac1{k+1}$$
+
+$\|x\|$ is the distance to the nearest whole number. **Proven in Lean** (`lonely_three`, `lonely_sharp`). **Cited**: true for up to 13 runners.
+
+<details>
+<summary><b>Source for E10: the proof for 11, 12 and 13 runners</b></summary>
+
+- [Sungkawichai and Trakulthongchai 2026](https://doi.org/10.1090/mcom/4304)
+
+</details>
+
+## E11. No program can bound halting times
+
+There is no computable $S$ such that every program that halts does so within $S(\text{program})$ steps. **Proven in Lean** (`no_computable_time_bound`), for programs in Mathlib's model of computation.
+
+For Turing machines with five states the longest finite run is $S(5)=47{,}176{,}870$ steps. The record machine was run here and halts at exactly that step. That none lasts longer is **cited**.
+
+<details>
+<summary><b>Source for E11: the proof that S(5) = 47,176,870</b></summary>
+
+- [Blanchard and others 2026](https://doi.org/10.1145/3798129.3806376): proven with the Coq proof program
+
+</details>
+
+## Check this part yourself
+
+- `edge-of-mathematics/EdgeOfMathematics.lean`: all 19 theorems. In a project with Mathlib v4.36.0: `lake env lean EdgeOfMathematics.lean`.
+- `edge-of-mathematics/edge.ind`: the Jacobian determinant on 400 grid points, the 336 cases of the rule in E2 and a four-state busy beaver, in Indigent, a programming language under construction by the author.
+- `edge-of-mathematics/check.py` and `bb.c`: covers for 302 graphs, small cases of E1, E4, E5, E6 and E10, and the busy beaver runs.
+
+The cited papers were read as abstracts, official pages or summaries, not in full. Records are as found on 28 December 2026.

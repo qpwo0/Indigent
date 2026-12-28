@@ -1,0 +1,76 @@
+~ The edge of mathematics: independent checks in exact whole numbers.
+~ 1. Jacobian: the determinant has degree at most 9, 9, 3 in x, y, z,
+~    so agreement with -2 on a 10 x 10 x 4 grid proves the identity.
+sil good : 0
+pas x ov 0 tai 10
+    pas y ov 0 tai 10
+        pas z ov 0 tai 4
+            ven u : 1 + x * y
+            ven w : 4 + 3 * x * y
+            ven a1 : 3 * u * u * y * z + y * y * y * w + 3 * y * y * y * u
+            ven a2 : 3 * u * u * x * z + 2 * y * u * w + y * y * x * w + 3 * y * y * x * u
+            ven a3 : u * u * u
+            ven b1 : 3 * u * u * z + 6 * x * u * y * z + 3 * y * y * w + 9 * x * y * y * y
+            ven b2 : 1 + 6 * x * x * u * z + 6 * x * y * w + 9 * x * x * y * y
+            ven b3 : 3 * x * u * u
+            ven c1 : 2 - 6 * x * y - 3 * x * x * z
+            ven c2 : 0 - 3 * x * x
+            ven c3 : 0 - x * x * x
+            ven det : a1 * (b2 * c3 - b3 * c2) - a2 * (b1 * c3 - b3 * c1) + a3 * (b1 * c2 - b2 * c1)
+            good : good + (det = 0 - 2)
+kan "jacobian grid points equal to -2: [good] of 400"
+~ 2. Cycle double cover: the parity lemma at one vertex, all cases in F_2^3
+sil cases : 0
+sil fails : 0
+pas p ov 0 tai 64
+    pas h ov 0 tai 64
+        ven p1 : [p % 2, p / 2 % 2, p / 4 % 2]
+        ven p2 : [p / 8 % 2, p / 16 % 2, p / 32 % 2]
+        ven h1 : [h % 2, h / 2 % 2, h / 4 % 2]
+        ven h2 : [h / 8 % 2, h / 16 % 2, h / 32 % 2]
+        sil n1 : 0
+        sil n2 : 0
+        sil n3 : 0
+        sil m1 : 0
+        sil m2 : 0
+        sil m3 : 0
+        sil d1 : 0
+        sil d2 : 0
+        sil d3 : 0
+        sil s : 0
+        pas i ov 0 tai 3
+            ven p3 : (p1[i] + p2[i]) % 2
+            ven h3 : (h1[i] + h2[i]) % 2
+            n1 : n1 + p1[i]
+            n2 : n2 + p2[i]
+            n3 : n3 + p3
+            m1 : m1 + h1[i]
+            m2 : m2 + h2[i]
+            m3 : m3 + h3
+            d1 : d1 + h1[i] * p1[i]
+            d2 : d2 + h2[i] * p2[i]
+            d3 : d3 + h3 * p3
+            s : s + h1[i] * p2[i]
+        zo n1 > 0 ek n2 > 0 ek n3 > 0 ek d1 % 2 = 0 ek d2 % 2 = 0 ek d3 % 2 = 0
+            cases : cases + 1
+            ven c : 0 + (m1 > 0) + (m2 > 0) + (m3 > 0)
+            zo s % 2 =/= c % 2
+                fails : fails + 1
+kan "parity lemma: [cases] cases, [fails] failures"
+~ 3. Busy beaver, four states: 1RB1LB 1LA0LC 1RZ1LD 1RD0RA
+ven wr : [1, 1, 1, 0, 1, 1, 1, 0]
+ven mv : [1, 0 - 1, 0 - 1, 0 - 1, 1, 0 - 1, 1, 1]
+ven nx : [1, 1, 0, 2, 4, 3, 3, 0]
+sil tape [tal] : []
+pas i ov 0 tai 200
+    tape.pon(0)
+sil pos : 100
+sil st : 0
+sil steps : 0
+lum st < 4
+    ven k : 2 * st + tape[pos]
+    tape[pos] : wr[k]
+    pos : pos + mv[k]
+    st : nx[k]
+    steps : steps + 1
+kan "busy beaver, 4 states: halts after [steps] steps"
