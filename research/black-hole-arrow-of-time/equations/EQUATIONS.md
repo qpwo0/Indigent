@@ -55,7 +55,7 @@ L(t)=w_1\,[1+a(t)]+w_2\,[1+a(t-T)]\,[1+b(t)]
 **Derived**.
 
 - No travel, no arrow: $T=0\Rightarrow M=0$.
-- The outer flicker sets the sign: $M(g)<0 \iff R_a(T+g)<R_a(T-g)$. The inner flicker sets only the size.
+- The outer flicker sets the sign: $M(g)<0 \iff R_a(T+g)\lt R_a(T-g)$. The inner flicker sets only the size.
 
 ## 3. The fingerprint: arrow and colour delay are one thing
 
@@ -141,7 +141,7 @@ For $R_a=\sigma_a^2e^{-|x|/\tau_a}\cos\omega x$ and gaps beyond $T$, the arrow i
 \tan(\omega g)\,\tan(\omega T)=-\tanh(T/\tau_a)
 ```
 
-**Proven** (`damped_flip`). For $0<\omega T<\pi/2$ the first flip is therefore at
+**Proven** (`damped_flip`). For $0\lt \omega T\lt \pi/2$ the first flip is therefore at
 
 ```math
 \boxed{\,g_{\text{flip}}=\frac1\omega\left[\pi-\arctan\frac{\tanh(T/\tau_a)}{\tan(\omega T)}\right]\,}
@@ -337,10 +337,10 @@ If $K$ holds a full line in every direction, in $n$ dimensions over a field with
 
 ## E4. Ramsey numbers
 
-$R(k)$ is the number of people that forces $k$ mutual friends or $k$ mutual strangers. For $k\ge3$:
+$R(k)$ is the smallest number of people that forces $k$ mutual friends or $k$ mutual strangers. For $k\ge3$:
 
 ```math
-2^{k/2}<R(k)\le\binom{2k-2}{k-1}
+2^{k/2}\lt R(k)\le\binom{2k-2}{k-1}
 ```
 
 (`ramsey_lower`, `ramsey_upper`)
