@@ -1,4 +1,4 @@
-~ The edge of mathematics: independent checks in exact whole numbers.
+~ Current edge of mathematics: independent checks in exact whole numbers.
 ~ 1. Jacobian: the determinant has degree at most 9, 9, 3 in x, y, z,
 ~    so agreement with -2 on a 10 x 10 x 4 grid proves the identity.
 sil good : 0
