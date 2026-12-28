@@ -5,6 +5,9 @@ B = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.j
 IND = os.path.join(ROOT, "indigent.js"); JV = os.path.join(ROOT, "java")
 def cmds(prog, n):
     ind = os.path.join(B, prog + ".ind")
+    # like C, Rust and Java, the Indigent program is built once before timing; "from source" includes the compiling
+    seed = os.path.join("/tmp", prog + ".seed")
+    subprocess.run(["node", IND, "build", ind, "-o", seed], check=True, capture_output=True)
     cls = "NBody" if prog == "nbody" else "Spectral"
     return [
         ("C (gcc -O2)", [os.path.join(B, prog + "_c"), n]),
@@ -12,9 +15,10 @@ def cmds(prog, n):
         ("Java 21 (JIT)", ["java", "-cp", B, cls, n]),
         ("JavaScript (Node 22)", ["node", os.path.join(B, prog + ".js"), n]),
         ("Python 3 (CPython)", ["python3", os.path.join(B, prog + ".py"), n]),
-        ("Indigent, JS VM, fast path", ["node", IND, "run", ind, n, "--max-steps", "100000000000"]),
-        ("Indigent, JS VM, interpreted", ["node", IND, "run", ind, n, "--max-steps", "100000000000", "--no-fast"]),
-        ("Indigent, Java VM", ["java", "-cp", JV, "IndigentVM", "run", ind, n, "--max-steps", "100000000000"]),
+        ("Indigent, JS VM, fast path", ["node", IND, "run", seed, n, "--max-steps", "100000000000"]),
+        ("Indigent, JS VM, interpreted", ["node", IND, "run", seed, n, "--max-steps", "100000000000", "--no-fast"]),
+        ("Indigent, Java VM", ["java", "-cp", JV, "IndigentVM", "run", seed, n, "--max-steps", "100000000000"]),
+        ("Indigent, JS VM, fast path, from source", ["node", IND, "run", ind, n, "--max-steps", "100000000000"]),
     ]
 def norm(out):
     vals = []

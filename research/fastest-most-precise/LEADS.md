@@ -15,3 +15,5 @@ Each line: what, where, what would test it. Each ends as a result, shown wrong, 
 - L4: result. The new functions are correct at huge arguments too (worst cases and MPFR checks).
 - L5: waiting: report to glibc after checking its version and its documented error bound.
 - Caveman leads (check a loop once; plain number rows): waiting for Alex's decision on skipping provably unneeded checks.
+- L6. Compile from source costs about 0.7 s per run (the self-hosted compiler). A cache keyed by the hash of source and compiler (like Python's __pycache__) would remove it; the seed is verified on every load anyway. Waiting: a decision on where a cache may be written.
+- L7. Java VM boxes every double (Object[] stack). Waiting: a Java fast path (bytecode generation) or a typed stack; large work.

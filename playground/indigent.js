@@ -1297,17 +1297,22 @@
       let frame = { fn, locals, pc: 0, callLine: 0 };
       frames.push(frame);
       const bad = (kind, msg) => { throw rt(kind, msg); };
-      const useJit = this.jit, js = { stack, sp: 0, steps: 0, pc: 0, locals: null, limit, bad, at: 0, go: 0 };
+      const useJit = this.jit, js = { stack, sp: 0, steps: 0, pc: 0, locals: null, limit, bad, at: 0, go: 0, fns, frames, frame: null, inner: null, sub: null };
       try {
         for (;;) {
           // the fast path runs this function from here until it reaches a call, a return or the end
           if (useJit && fn.jit !== null) {
             let jf = fn.jit;
-            if (jf === undefined) jf = fn.jit = jitCompile(fn);
+            if (jf === undefined) jf = fn.jit = jitCompile(fn, fns);
             if (jf && jf.rix[pc] >= 0) {
-              js.sp = sp; js.steps = steps; js.pc = pc; js.locals = locals;
+              js.sp = sp; js.steps = steps; js.pc = pc; js.locals = locals; js.frame = frame;
               try { do jf.parts[jf.rix[js.pc]](js, this); while (js.go === 1 && jf.rix[js.pc] >= 0); }
-              catch (e) { at = js.at; steps = js.steps; sp = js.sp; throw e; }
+              catch (e) {
+                at = js.at; steps = js.steps; sp = js.sp;
+                // an error inside a leaf function the fast path called: report it from there
+                if (js.inner) { fn = js.inner.fn; code = fn.code; frame = js.inner.frame; at = js.inner.at; js.inner = null; }
+                throw e;
+              }
               sp = js.sp; steps = js.steps; pc = js.pc;
             }
           }
@@ -1566,7 +1571,7 @@
   const JIT_FAST_BUILTIN = /^(math\.|v\.|r\.(dek|tal|gau|dir)$|l\.len$)/;
   function jitFastOp(body, op, code, p, pops, temp) {
     if (op === OP.CALLB) {
-      const nm = BUILTINS[code[p + 1]];
+      const nm = BUILTIN_LIST[code[p + 1]];
       if (!JIT_FAST_BUILTIN.test(nm)) return null;
       const n = code[p + 2], args = [];
       for (let k = 0; k < n; k++) args.unshift(pops());
@@ -1600,12 +1605,55 @@
 
   // V8 only optimises functions up to a certain size, so a long function is cut into regions of
   // JIT_REGION instructions, each its own JavaScript function; a jump to another region goes there
-  const JIT_REGION = 120;
-  function jitCompile(fn) {
+  const jitEnv = k => (typeof process !== "undefined" && process.env && process.env[k]) ? +process.env[k] : 0;
+  const JIT_REGION = jitEnv("INDIGENT_JIT_REGION") || 60, JIT_LOOPX = jitEnv("INDIGENT_JIT_LOOPX") || 4;
+  // a leaf: a function that calls nothing and whose every instruction the fast path compiles, so
+  // a call to it can run to its return inside compiled code
+  const jitLeaf = callee => {
+    const c = callee.code;
+    for (let p = 0; p < c.length; p += ARITY[c[p]] + 1) {
+      const op = c[p];
+      if (op === OP.RET || op === OP.RETV) continue;
+      const b = jitCases[op];
+      if (b === undefined || JIT_STOP.test(b.replace(/code\[pc \+ (\d+)\]/g, "1").replace(/code\[pc\]/g, "1"))) return false;
+    }
+    return true;
+  };
+  // the body of a leaf that is one straight run of simple instructions ending in its return, as
+  // code that can be written into its caller: its locals become M<site>_<k>, its temporaries
+  // U<site>_<n>, and "at" becomes "cat" so an error can be reported from inside the leaf
+  const jitInline = (callee, site) => {
+    const c = callee.code;
+    let n = 0, out = [], sym = [], decl = [], ok = true, p = 0;
+    const temp = () => { const t = `U${site}_${n++}`; decl.push(t); return t; };
+    const pops = () => { if (sym.length) return sym.pop(); ok = false; return "undefined"; };
+    const offs = [];
+    while (p < c.length && c[p] !== OP.RET && c[p] !== OP.RETV) {
+      const body = jitCases[c[p]];
+      if (body === undefined) return null;
+      const r = jitFastOp(body, c[p], c, p, pops, temp);
+      if (!r || r.jump || !ok) return null;
+      out.push(r.code); if (r.push) sym.push(r.push);
+      offs[p] = offs.length ? 0 : 0;
+      p += ARITY[c[p]] + 1;
+    }
+    if (p >= c.length) return null;
+    const retv = c[p] === OP.RETV;
+    if (sym.length !== (retv ? 1 : 0)) return null;
+    // steps up to and including each instruction of the run, for errors inside it
+    const off = {}; let k = 0;
+    for (let q = 0; q < p; q += ARITY[c[q]] + 1) off[q] = ++k;
+    let code = out.join(" ").replace(/\blocals\[(\d+)\]/g, (m, j) => `M${site}_${j}`).replace(/\bat = /g, "cat = ");
+    if (/\blocals\b/.test(code)) return null;
+    const locs = new Set(); for (const m of code.matchAll(new RegExp(`M${site}_(\\d+)`, "g"))) locs.add(+m[1]);
+    for (let j = 0; j < callee.slots; j++) locs.add(j);
+    return { code, len: k, decl: decl.concat([...locs].map(j => `M${site}_${j}`)), ret: retv ? sym[0] : null, retv, off, rp: p };
+  };
+  function jitCompile(fn, fns) {
     if (!jitSetup()) return null;
     const code = fn.code, pcs = [], ix = new Int32Array(code.length + 1).fill(-1), rix = new Int32Array(code.length + 1).fill(-1);
     // instructions are numbered 0, 1, 2, ... so that each region's switch is a dense jump table
-    for (let p = 0; p < code.length; p += ARITY[code[p]] + 1) { ix[p] = pcs.length; rix[p] = Math.floor(pcs.length / JIT_REGION); pcs.push(p); }
+    for (let p = 0; p < code.length; p += ARITY[code[p]] + 1) { ix[p] = pcs.length; pcs.push(p); }
     // where runs start: the first instruction, every jump target, and every instruction after a jump
     const lead = new Uint8Array(code.length + 1);
     lead[0] = 1;
@@ -1640,10 +1688,31 @@
       const flush = sym.map(t => `stack[sp++] = ${t};`).join(" ");
       return `if (steps + ${len} <= limit) { base = steps; steps += ${len}; let ${decl.join(", ")}; ${out.join(" ")} ${flush} base = -1; pc = ${jump === null ? p : jump}; break; }`;
     };
+    // regions: about JIT_REGION instructions each, but a loop that starts in a region is kept whole
+    // in it when the loop is no longer than JIT_LOOPX regions, so that it never leaves and comes back
+    const loops = [];
+    for (const p of pcs) {
+      const body = jitCases[code[p]];
+      if (body === undefined) continue;
+      for (const m of body.matchAll(/pc = [^;]*/g))
+        for (const t of m[0].matchAll(/code\[pc \+ (\d+)\]/g)) { const tg = code[p + +t[1]]; if (tg <= p && ix[tg] >= 0) loops.push([ix[tg], ix[p]]); }
+    }
+    const cuts = [];
+    for (let r0 = 0; r0 < pcs.length;) {
+      let e = Math.min(pcs.length, r0 + JIT_REGION), grew = true;
+      while (grew) {
+        grew = false;
+        for (const [a, b] of loops) if (a >= r0 && a < e && b >= e && b + 1 - r0 <= JIT_LOOPX * JIT_REGION) { e = b + 1; grew = true; }
+      }
+      cuts.push([r0, e]);
+      for (let i = r0; i < e; i++) rix[pcs[i]] = cuts.length - 1;
+      r0 = e;
+    }
     const parts = [];
-    for (let r0 = 0; r0 < pcs.length; r0 += JIT_REGION) {
+    const inlines = {};
+    for (const [r0, r1] of cuts) {
       const cases = [];
-      for (const p of pcs.slice(r0, r0 + JIT_REGION)) {
+      for (const p of pcs.slice(r0, r1)) {
         const op = code[p], len = ARITY[op] + 1;
         const fast = lead[p] ? fastRun(p) : "";
         let body = jitCases[op];
@@ -1652,24 +1721,87 @@
             .replace(/\btake\(([^()]*)\)/g, (m, n) => `(sp -= (${n}), stack.slice(sp, sp + (${n})))`);
           if (JIT_STOP.test(body)) body = undefined;
         }
+        if (op === OP.CALL && fns && jitLeaf(fns[code[p + 1]])) {
+          // the interpreter's CALL and RET, done here: the same frame, the same steps, the same errors
+          const id = code[p + 1], n = code[p + 2];
+          const inl = jitInline(fns[id], p);
+          // a straight leaf is written in place when its whole run and its return fit in the budget
+          const inlined = !inl ? "" : `if (steps + ${inl.len + 2} <= limit) {
+            const callee = st.fns[${id}];
+            at = ${p}; ++steps;
+            if (st.frames.length > MAX_DEPTH) bad("StackOverflowError", \`calls went too deep in '\${callee.short}' — is a stopping case missing?\`);
+            let ${inl.decl.join(", ")};
+            ${Array.from({ length: n }, (_, i) => n - 1 - i).map(i => `M${p}_${i} = stack[--sp];`).join(" ")}
+            st.frame.pc = ${p + 3};
+            const fr = { fn: callee, locals: null, pc: 0, callLine: ${JSON.stringify(fn.lines[p])} };
+            st.frames.push(fr);
+            cfn = callee; cfr = fr; coff = INL[${p}]; cbase = steps; steps += ${inl.len};
+            ${inl.code}
+            cat = -1; steps += 1;
+            st.frames.pop();
+            ${inl.retv ? `sv = ${inl.ret}; stack[sp++] = sv;` : ""}
+            pc = ${p + 3}; break;
+          }`;
+          if (inl) inlines[p] = inl.off;
+          cases.push(`case ${ix[p]}: ${fast} ${inlined} {
+            const callee = st.fns[${id}];
+            let cj = callee.jit;
+            if (cj === undefined) cj = callee.jit = jitCompile(callee, st.fns);
+            if (!cj) { st.pc = ${p}; st.sp = sp; st.steps = steps; st.go = 0; return; }
+            at = ${p}; if (++steps > limit) bad("StepLimit", \`stopped after \${limit.toLocaleString("en")} steps\`);
+            if (st.frames.length > MAX_DEPTH) bad("StackOverflowError", \`calls went too deep in '\${callee.short}' — is a stopping case missing?\`);
+            const nl = new Array(callee.slots);
+            for (let i = ${n - 1}; i >= 0; i--) nl[i] = stack[--sp];
+            st.frame.pc = ${p + 3};
+            const fr = { fn: callee, locals: nl, pc: 0, callLine: ${JSON.stringify(fn.lines[p])} };
+            st.frames.push(fr);
+            const s2 = st.sub || (st.sub = { stack, sp: 0, steps: 0, pc: 0, locals: null, limit, bad, at: 0, go: 0, fns: st.fns, frames: st.frames, frame: null, inner: null, sub: null });
+            s2.sp = sp; s2.steps = steps; s2.pc = 0; s2.locals = nl; s2.frame = fr;
+            try { do cj.parts[cj.rix[s2.pc]](s2, vm); while (s2.go === 1 && cj.rix[s2.pc] >= 0); }
+            catch (e) { sp = s2.sp; steps = s2.steps; st.inner = { fn: callee, at: s2.at, frame: fr }; throw e; }
+            sp = s2.sp; steps = s2.steps;
+            const rp = s2.pc, rop = callee.code[rp];
+            if (++steps > limit) { st.inner = { fn: callee, at: rp, frame: fr }; bad("StepLimit", \`stopped after \${limit.toLocaleString("en")} steps\`); }
+            st.frames.pop();
+            if (rop === ${OP.RETV}) { sv = stack[--sp]; stack[sp++] = sv; }
+            pc = ${p + 3}; break;
+          }`);
+          continue;
+        }
         if (body === undefined) { cases.push(`case ${ix[p]}: ${fast} st.pc = ${p}; st.sp = sp; st.steps = steps; st.go = 0; return;`); continue; }
         // the instruction's last "pc += len; break;" falls through to the next instruction instead
         const end = `pc += ${len}; break;`, at = body.lastIndexOf(end);
         if (at >= 0 && /^\s*\}?\s*$/.test(body.slice(at + end.length))) body = body.slice(0, at) + `pc += ${len};` + body.slice(at + end.length);
         cases.push(`case ${ix[p]}: ${fast} { at = ${p}; if (++steps > limit) bad("StepLimit", \`stopped after \${limit.toLocaleString("en")} steps\`); ${body.trim()}\n }`);
       }
+      // the locals this region uses are kept in JavaScript variables (L3 for local 3), read when it
+      // starts and written back whenever it hands control to anything else
+      let body = cases.join("\n            ");
+      const used = new Set();
+      body = body.replace(/\blocals\[(\d+)\]/g, (m, k) => { used.add(+k); return "L" + k; });
+      const keep = used.size && !/\blocals\b/.test(body);
+      if (!keep) body = cases.join("\n            ");
+      const names = keep ? [...used].sort((a, b) => a - b) : [];
+      const load = names.map(k => `L${k} = locals[${k}]`).join(", ");
+      // only the locals this region can change need writing back
+      const save = names.filter(k => new RegExp("\\bL" + k + "\\s*=[^=]").test(body)).map(k => `locals[${k}] = L${k};`).join(" ");
+      if (keep) body = body.replace(/st\.pc = /g, save + " st.pc = ");
       // pc is outside this region (a jump, or the region's end): the caller goes on from there
-      const src = `(function (IX, OFF) { return function jitted(st, vm) {
+      const src = `(function (IX, OFF, INL) { return function jitted(st, vm) {
         const stack = st.stack, locals = st.locals, consts = vm.consts, types = vm.types, out = vm.out, limit = st.limit, bad = st.bad;
-        let sp = st.sp, steps = st.steps, pc = st.pc, at = pc, sv, base = -1;
+        let sp = st.sp, steps = st.steps, pc = st.pc, at = pc, sv, base = -1, cat = -1, cfn = null, cfr = null, coff = null, cbase = 0${load ? ", " + load : ""};
         try {
           for (;;) switch (IX[pc]) {
-            ${cases.join("\n            ")}
-            default: st.pc = pc; st.sp = sp; st.steps = steps; st.go = 1; return;
+            ${body}
+            default: ${save} st.pc = pc; st.sp = sp; st.steps = steps; st.go = 1; return;
           }
-        } catch (e) { if (base >= 0) steps = base + OFF[at]; st.at = at; st.sp = sp; st.steps = steps; throw e; }
+        } catch (e) {
+          ${save} if (base >= 0) steps = base + OFF[at];
+          if (cat >= 0) { steps = cbase + coff[cat]; st.inner = { fn: cfn, at: cat, frame: cfr }; }
+          st.at = at; st.sp = sp; st.steps = steps; throw e;
+        }
       }; })`;
-      try { parts.push(jitEval(src)(ix, offs)); }
+      try { parts.push(jitEval(src)(ix, offs, inlines)); }
       catch (e) { if (typeof process !== "undefined" && process.env.INDIGENT_JIT_DEBUG) console.error("fast path: " + fn.name + ": " + e.message); return null; }
     }
     return { parts, rix };

@@ -1,0 +1,49 @@
+~ The Benchmarks Game fannkuch-redux: flip prefixes of every permutation of 0 .. n-1.
+ven n : kiri() tu tal
+sil perm1 [tal] : [i pas i ov 0 tai n]
+sil count [tal] : pila(n, 0)
+sil perm [tal] : pila(n, 0)
+sil maxf : 0
+sil chk : 0
+sil r : n
+sil pc : 0
+sil going : ya
+lum going
+    lum r =/= 1
+        count[r - 1] : r
+        r : r - 1
+    pas i ov 0 tai n
+        perm[i] : perm1[i]
+    sil flips : 0
+    sil k : perm[0]
+    lum k =/= 0
+        sil i : 0
+        sil j : k
+        lum i < j
+            ven t : perm[i]
+            perm[i] : perm[j]
+            perm[j] : t
+            i : i + 1
+            j : j - 1
+        flips : flips + 1
+        k : perm[0]
+    maxf : nu.mak(maxf, flips)
+    chk : zo pc % 2 = 0 ka chk + flips zal chk - flips
+    sil more : ya
+    lum more
+        zo r = n
+            going : nai
+            more : nai
+        zal
+            ven p0 : perm1[0]
+            pas i ov 0 tai r
+                perm1[i] : perm1[i + 1]
+            perm1[r] : p0
+            count[r] : count[r] - 1
+            zo count[r] > 0
+                more : nai
+            zal
+                r : r + 1
+    pc : pc + 1
+kan chk
+kan "Pfannkuchen([n]) = [maxf]"

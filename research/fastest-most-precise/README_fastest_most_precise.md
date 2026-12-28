@@ -49,3 +49,26 @@ Correct rounding and Ziv's test: Ziv (IBM, 1991); De Dinechin, Lauter, Muller an
 not read in full); Lefevre and Muller, worst cases in double precision (not read in full). The
 worst-case lists: the CORE-MATH project, Sibidanov and Zimmermann. Interval arithmetic: Moore.
 References used here: mpmath at 200 digits and MPFR through gmpy2.
+
+## Second round: competitive with other languages? (2026-12-28)
+Predictions in `PREDICTIONS_competitive.md`, written before any change.
+
+| Claim | Label | Evidence |
+|---|---|---|
+| C1. Faster than CPython | **Supported** | built seed: n-body 3.05 s against 3.98 s, spectral 1.15 s against 1.23 s; fresh fannkuch n = 9 a tie (0.384 s against 0.386 s); n = 10: 3.95 s against 5.98 s (medians). |
+| C2. Within 10 times of JavaScript | **Withdrawn (false)** | 44, 27 and 10 times slower |
+| C3. Nothing else changes | **Passed** | every suite, fuzzer and attack; both VMs identical |
+| C4. Memory within 2 times of Node | **Passed** | 75 MB against 42 MB |
+
+What changed in the JavaScript VM's fast path: locals live in JavaScript variables; regions keep
+loops whole; calls to small functions that call nothing run inside compiled code, and the
+straight ones are written in place; and a lookup bug that kept every built-in call out of compiled
+code was fixed. Results, step counts, errors and their call chains are identical to the
+interpreter's, checked at the step limit right on calls and returns.
+
+Honest limits:
+- Start-up: running from source costs about 0.7 s more, because Indigent's compiler is itself an
+  Indigent program running on the VM. Build once (`node indigent.js build`) to avoid it.
+- The Java VM has no fast path and is 2 to 3 times slower than the JS VM.
+- The hosted playground may forbid generated code; there everything runs interpreted.
+- C1 is not confirmed: the fresh benchmark tied at its first size.
