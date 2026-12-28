@@ -1,0 +1,29 @@
+~ zan: whole numbers of any size
+sil f zan : 1
+pas i ov 1 ta 100
+    f : f * i
+kan f
+kan (f tu ser).lar
+kan f % 1000000007
+ven two : 2 tu zan
+kan nu.pot(two, 256) - 1
+kan nu.boy(nu.pot(two, 256))
+kan nu.say(nu.pot(two, 256) - 1)
+kan nu.kok(nu.pot(two, 200))
+kan nu.ort(f, nu.pot(two, 300))
+kan -f / f
+kan 18446744073709551616 / 3
+kan 9223372036854775807 + (1 tu zan)
+sil m [zan -> ser] : [->]
+m[f] : "a hundred factorial"
+kan m[f]
+kan nu.bek(nu.pot(two, 70) + 5, 7 tu zan)
+kan nu.sol(1 tu zan, 100)
+kan nu.sag(nu.pot(two, 100), 98)
+kan nu.bix(12345678901234567890 tu zan, 12345678901234567890)
+kan nu.bot(0 tu zan)
+kan "-00123" tu zan
+kan 12345678901234567890 = 12345678901234567890
+kan 12345678901234567890 > 12345678901234567889
+kan f tu dek
+kan nu.pot(10 tu zan, 400) tu dek

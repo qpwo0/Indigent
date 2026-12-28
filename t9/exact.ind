@@ -1,0 +1,54 @@
+ven big : 123456789012345678901234567890
+kan big
+kan big * big
+sil f zan : 1
+pas i ov 1 ta 30
+    f : f * i
+kan "30! = [f]"
+kan f / 1000000
+kan f % 7
+kan -big
+kan nu.pot(f, 3) > big
+ven third : nu.bol(1, 3)
+ven h sef : 0.5
+kan third + h
+kan third * 3 = 1
+kan (0.1 tu sef) + (0.2 tu sef) = (0.3 tu sef)
+ven tenth sef : 0.1
+kan tenth
+kan 0.1 + 0.2 = 0.3
+ven q : nu.bol(-22, 7)
+kan "[q] floor [nu.baj(q)] ceil [nu.sub(q)] num [nu.pay(q)] den [nu.nim(q)]"
+kan q tu dek
+kan nu.pot(nu.bol(2, 3), -3)
+kan nu.ort(462, 1071)
+kan nu.kok(1000000000000000000000000000000)
+kan nu.bek(12, 10)
+kan nu.bul(12, 10)
+kan nu.bix(12, 10)
+kan nu.bot(0)
+kan nu.sol(1, 62)
+kan nu.sag(-16, 2)
+kan nu.say(255)
+kan nu.boy(1024)
+kan nu.sol(big, 10)
+kan nu.lun(2.0)
+kan nu.ekp(1.0)
+kan nu.sen(nu.pi)
+kan nu.ata2(1.0, 1.0) * 4.0
+ven xs [zan] : [3, 1, 2]
+kan xs.ord()
+kan xs.som()
+ven qs [sef] : [0.5, 0.25, 0.125]
+kan qs.som()
+kan qs.ord()
+kan nu.mak(third, h)
+kan "12345678901234567890123" tu zan + 1
+kan "-3/12" tu sef
+kan "1.25" tu sef
+kan f tu dek
+kan 0.1 tu sef
+ven tx : 0.1
+kan tx tu sef
+zo third ka kan "a sef that isn't 0 counts as ya"
+kan nu.mun(big, 7)

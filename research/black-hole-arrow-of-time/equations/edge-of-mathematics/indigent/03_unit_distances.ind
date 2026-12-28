@@ -1,0 +1,36 @@
+~ 3. Unit distances: the subset-sum construction, in exact fractions, against both bounds.
+~ The arrows come from Pythagorean triples (a/c, b/c), so each has length exactly 1 and every
+~ sum of some of them is an exact point. With k arrows there are n = 2^k points, and adding or
+~ removing one arrow moves a point by exactly 1, so there are at least n k / 2 unit pairs.
+ven ax [sef] : [nu.bol(1, 1), nu.bol(3, 5), nu.bol(5, 13), nu.bol(8, 17), nu.bol(7, 25), nu.bol(20, 29), nu.bol(12, 37), nu.bol(9, 41), nu.bol(28, 53)]
+ven ay [sef] : [nu.bol(0, 1), nu.bol(4, 5), nu.bol(12, 13), nu.bol(15, 17), nu.bol(24, 25), nu.bol(21, 29), nu.bol(35, 37), nu.bol(40, 41), nu.bol(45, 53)]
+pas i ov 0 tai ax.lar
+    zo ax[i] * ax[i] + ay[i] * ay[i] =/= 1 ka kan "arrow [i] is not of length 1"
+sil k : 1
+lum k <= ax.lar
+    ven n : nu.sol(1, k)
+    sil px [sef] : []
+    sil py [sef] : []
+    sil where [ser -> tal] : [->]
+    pas s ov 0 tai n
+        sil x sef : 0
+        sil y sef : 0
+        pas i ov 0 tai k
+            zo nu.bek(nu.sag(s, i), 1) = 1
+                x : x + ax[i]
+                y : y + ay[i]
+        px.pon(x)
+        py.pon(y)
+        where["[x],[y]"] : s
+    ven distinct : where.lar = n
+    sil u : 0
+    pas i ov 0 tai n
+        pas j ov i + 1 tai n
+            ven dx : px[i] - px[j]
+            ven dy : py[i] - py[j]
+            zo dx * dx + dy * dy = 1 ka u : u + 1
+    ven lower : n * k / 2
+    ven nd : n tu dek
+    ven upper : 4.0 * nu.pot(nd, 4.0 / 3.0) + 5.0 * nd
+    kan "k = [k]: [n] points, all different: [distinct]; [u] unit pairs; at least n k / 2 = [lower]: [u >= lower]; at most 4 n^(4/3) + 5 n = [nu.baj(upper)]: [u tu dek <= upper]"
+    k : k + 1

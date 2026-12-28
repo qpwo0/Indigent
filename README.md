@@ -10,6 +10,7 @@ folder's git history:
 | `ai-era` | abilities, the source gate, safe output, reproducible builds and differential fuzzing |
 | `flexible` | kors, olo values, gatherings, `ov`, defaults, named values and positions from the end |
 | `c-logic` | 64-bit `tal`, numbers as conditions, `ya`/`nai` as 1/0, exact `tal`/`dek` comparisons |
+| `exact` | `zan` and `sef` (exact whole numbers of any size and exact fractions), bits, elementary functions, a faster VM, and the checks of *The edge of mathematics* |
 
 To return to a stage at any time, for example the foundation:
 
@@ -27,8 +28,9 @@ The language was first called Sprout. The same version under its old name is tag
 | `indigent.js` | The Indigent VM in JavaScript (Node and browsers) |
 | `java/IndigentVM.java` | The same VM in Java |
 | `playground/` | The browser playground; serve the folder and open `index.html` |
-| `t5/`, `t6/`, `t7/`, `t8/` | Test programs: the language core; units and ranges; the flexible features; C's logic |
-| `selftest.js`, `t6test.js`, `t7test.js`, `t8test.js`, `javatest.js` | The test runners |
+| `t5/`, `t6/`, `t7/`, `t8/`, `t9/` | Test programs: the language core; units and ranges; the flexible features; C's logic; exact numbers |
+| `selftest.js`, `t6test.js` … `t9test.js`, `javatest.js` | The test runners |
+| `research/.../edge-of-mathematics/indigent/` | Indigent programs that check every computable claim in *The edge of mathematics: eleven frontiers*, on both VMs |
 | `java/examples/` | Example programs for the Java VM |
 | `releases/` | `indigent-v1.zip` and the earlier `sprout-foundation.zip` |
 | `history/` | Earlier stages of the language (Sprout), kept for reference; not used by anything current |
@@ -49,6 +51,7 @@ independently to prove it matches its source. See `SECURITY.md`; the main checks
     node security/ddc.js                 # the trusting-trust check
     node security/attack.js 20000        # hostile and corrupted seeds
     node security/diff-fuzz.js 1500      # random programs, run three independent ways
+    python3 security/exact-fuzz.py 150   # random exact arithmetic, checked against Python
     node indigent.js verify program.seed # check a seed, and see what it may do, without running it
     node indigent.js reproduce program.seed program.ind   # prove a seed is what its source compiles to
 
@@ -61,6 +64,7 @@ granted; input is granted by giving input text after the file name, or with `--a
     node t6test.js      # 30 as expected, 0 different
     node t7test.js      # 31 as expected, and the same on the Java VM (needs Java, as below)
     node t8test.js      # 26 as expected, and the same on the Java VM
+    node t9test.js      # 28 as expected, and the same on the Java VM
     node javatest.js    # needs Java; compile java/IndigentVM.java first and put compiler.seed beside it
     node indigent.js build compiler.ind -o /tmp/c.seed && cmp /tmp/c.seed compiler.seed   # the compiler rebuilds itself exactly
 
@@ -71,7 +75,7 @@ granted; input is granted by giving input text after the file name, or with `--a
 Invented keywords (ven, sil, olo, zo, pas, mor, kel, kan…), indentation blocks, static types,
 kels with ! for change, nis/tov contracts, checked indexes and overflow, units of measure (mira),
 range types (tal 1 ta 6) proved by the compiler where possible, unit-generic functions (olo f[u](…)),
-and seeds (format 5) that are verified before they run and list every ability they use.
+and seeds (format 6) that are verified before they run and list every ability they use.
 
 Since the `flexible` tag:
 
@@ -94,3 +98,27 @@ Since the `c-logic` tag:
     kan 9007199254740993 = 9007199254740992.0     ~ nai: a tal and a dek compare exactly
     kan 9007199254740993 tu dek                   ~ tu dek rounds on purpose
     ven d dek : 9007199254740993                  ~ stops: by itself a tal becomes a dek only exactly
+
+Since the `exact` tag:
+
+    ven f : 12345678901234567890123                ~ too big for a tal, so it is a zan: exact, any size
+    sil n zan : 1
+    pas i ov 1 ta 100
+        n : n * i                                 ~ 100! exactly, all 158 digits
+    ven a sef : 0.1                               ~ a sef is an exact fraction: 0.1 is 1/10
+    kan a + 0.2 = 0.3                             ~ ya (with dek it is nai)
+    kan nu.bol(6, -8)                             ~ -3/4: always reduced
+    kan nu.pot(nu.bol(1, 2), 20)                  ~ 1/1048576
+    kan nu.bol(1, 3) tu dek                       ~ correctly rounded: 0.3333333333333333
+    kan 0.1 tu sef                                ~ 1/10; a dek variable tu sef gives its exact binary value
+    kan nu.ort(f, 1000)                           ~ gcd
+    kan nu.kok(f)                                 ~ whole square root
+    kan nu.bek(6, 3)                              ~ bits: and, also bul, bix, bot, sag, boy
+    kan nu.sol(1, 62)                             ~ shift left, checked for overflow
+    kan nu.say(255)                               ~ count of ones
+    kan nu.ekp(1.0)                               ~ e, the same bits on every VM; also lun, sen, kos, tan, ata, ata2
+
+A `dek` never becomes exact by itself, and an exact number never becomes a `dek` by itself:
+mixing them asks you to write `tu sef` or `tu dek`. A decimal written out next to a `sef` is taken
+exactly (`price * 1.24`). Every `zan` is capped at 1,048,576 bits, and big numbers cost steps by size.
+

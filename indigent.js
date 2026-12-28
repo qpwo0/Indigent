@@ -48,7 +48,7 @@
   // A seed is a self-contained compiled program: a table of types, a pool of constants and a list
   // of functions. Each function has flat code (opcode, operands...), a parallel table of source
   // lines, and names for its slots. Function 0 is the top-level code.
-  const SEED_VERSION = 5;
+  const SEED_VERSION = 6;
   // Everything a program can do outside its own memory is an ability it must list in its seed and the
   // host must grant. Nothing is granted by default, and a seed naming an ability this VM doesn't know
   // is refused, so new abilities can be added later without old VMs granting them by accident.
@@ -90,9 +90,12 @@
     const d = types[id];
     if (d.k === "map") return `[${typeName(types, d.key)} -> ${typeName(types, d.val)}]`;
     if (d.k === "fn") return `olo(${d.params.map(t => typeName(types, t)).join(", ")})` + (types[d.ret].k === "nothing" ? "" : " ru " + typeName(types, d.ret));
-    return d.k === "list" ? `[${typeName(types, d.elem)}]` : d.k === "shape" ? d.name : (({ int: "tal", real: "dek", bool: "vis", text: "ser" }[d.k] || d.k) + (d.unit ? " " + d.unit : ""));
+    return d.k === "list" ? `[${typeName(types, d.elem)}]` : d.k === "shape" ? d.name : (({ int: "tal", real: "dek", bool: "vis", text: "ser", zan: "zan", sef: "sef" }[d.k] || d.k) + (d.unit ? " " + d.unit : ""));
   }
   const MAX_NEST = 1000;
+  // writing a big zan out in digits takes time that grows with the square of its size: STR charges it
+  let fmtWork = 0;
+  const textWork = z => { const w = wordsOf(z); return w > 16 ? (w * w) >> 6 : 0; };
   const tooDeep = () => rt("ArgumentError", "this value holds itself, or is nested more than 1000 levels deep, so it can't be shown, compared or copied");
   function fmtV(types, id, v, nested, depth = 0) {
     if (depth > MAX_NEST) throw tooDeep();
@@ -102,6 +105,8 @@
       case "real": return d.unit ? fmtDouble(toR(v)) + " " + d.unit : fmtDouble(toR(v));
       case "bool": return v ? "ya" : "nai";
       case "text": return nested ? quote(v) : v;
+      case "zan": fmtWork += textWork(v); return String(v);
+      case "sef": fmtWork += textWork(v.n) + textWork(v.d); return sefText(v);
       case "list": {
         let n = 2;
         const parts = v.map(x => { const p = fmtV(types, d.elem, x, true, depth + 1); n += p.length + 2; if (n > MAX_TEXT) throw tooLong(); return p; });
@@ -150,6 +155,7 @@
       return true;
     }
     if (d.k === "int" || d.k === "real") return a == b; // exact, also between a tal and a dek
+    if (d.k === "sef") return a.n === b.n && a.d === b.d;
     return a === b;
   }
   const needsCopy = (types, id) => types[id].k === "shape";
@@ -197,6 +203,168 @@
   // a whole number given where only small ones make sense (positions, counts): big ones are just big
   const small = x => (typeof x === "bigint" ? (x < 0n ? -Infinity : Infinity) : x);
   const roundAway = x => (x < 0 ? -Math.round(-x) : Math.round(x));
+  // ===================================================================== exact numbers
+  // zan: a whole number of any size, kept as a BigInt. sef: a fraction n/d of two zans, always reduced,
+  // with d > 0. Both are immutable. Every result is checked against MAX_ZBITS, and every operation is
+  // charged steps and memory by its size, so a huge number can't hang or exhaust the host. The Java VM
+  // follows exactly the same rules and charges, so both give the same answer or the same stop.
+  const MAX_ZBITS = 1048576;
+  class Sef { constructor(n, d) { this.n = n; this.d = d; Object.freeze(this); } }
+  const absB = x => (x < 0n ? -x : x);
+  // bit length of |x|
+  const bitsOf = x => {
+    const a = absB(x);
+    if (a < 4294967296n) return 32 - Math.clz32(Number(a));
+    if (a < 9007199254740992n) return 64 - Math.clz32(Math.floor(Number(a) / 4294967296));
+    const h = a.toString(16);
+    return (h.length - 1) * 4 + (32 - Math.clz32(parseInt(h[0], 16)));
+  };
+  const wordsOf = x => (bitsOf(x) + 63) >> 6;
+  const zTooBig = () => rt("OutOfMemoryError", `this zan would have more than ${MAX_ZBITS} bits`);
+  const zres = (x, vm) => { const b = bitsOf(x); if (b > MAX_ZBITS) throw zTooBig(); if (b > 64) vm.spend(b >> 6); return x; };
+  const work2 = (vm, a, b) => { vm.xwork += (wordsOf(a) * wordsOf(b)) >> 6; };
+  const work1 = (vm, a, b) => { vm.xwork += (wordsOf(a) + wordsOf(b)) >> 6; };
+  const zint = x => (typeof x === "bigint" ? x : BigInt(x));
+  // Lehmer's gcd: runs Euclid on the top 31 bits with plain numbers, then applies those steps to the
+  // big numbers at once, which is several times faster than Euclid's one division per step
+  const GCD_SMALL = 1n << 64n;
+  const gcdB = (a, b) => {
+    a = absB(a); b = absB(b);
+    if (a < b) { const t = a; a = b; b = t; }
+    while (b >= GCD_SMALL) {
+      const s = BigInt(bitsOf(a) - 31);
+      let x = Number(a >> s), y = Number(b >> s), A = 1, B = 0, C = 0, D = 1;
+      for (;;) {
+        if (y + C === 0 || y + D === 0) break;
+        const q = Math.floor((x + A) / (y + C));
+        if (q !== Math.floor((x + B) / (y + D))) break;
+        let t = A - q * C; A = C; C = t; t = B - q * D; B = D; D = t; t = x - q * y; x = y; y = t;
+      }
+      if (B === 0) { const t = a % b; a = b; b = t; }
+      else { const na = BigInt(A) * a + BigInt(B) * b, nb = BigInt(C) * a + BigInt(D) * b; a = na; b = nb; }
+    }
+    while (b !== 0n) { const t = a % b; a = b; b = t; }
+    return a;
+  };
+  // a gcd takes about one step per bit, each on numbers of the full size: 16 steps per pair of words
+  const workG = (vm, a, b) => { vm.xwork += (wordsOf(a) * wordsOf(b)) << 4; };
+  const zeroDiv = () => rt("DivideByZeroError", "division by zero");
+  const sefOf = (n, d, vm) => {
+    if (d === 0n) throw zeroDiv();
+    if (d < 0n) { n = -n; d = -d; }
+    workG(vm, n, d);
+    const g = gcdB(n, d);
+    if (g !== 1n) { n /= g; d /= g; }
+    zres(n, vm); zres(d, vm);
+    return new Sef(n, d);
+  };
+  const sefZ = z => new Sef(z, 1n);
+  const sefText = q => (q.d === 1n ? String(q.n) : `${q.n}/${q.d}`);
+  const cmpB = (a, b) => (a < b ? -1 : a > b ? 1 : 0);
+  const cmpQ = (a, b) => cmpB(a.n * b.d, b.n * a.d);
+  const floorQ = q => (q.n >= 0n ? q.n / q.d : -((-q.n + q.d - 1n) / q.d));
+  // n/d as the nearest dek (ties to even), or a stop when it is too big for one
+  const tooBigDek = () => rt("OverflowError", "this number is too big for a dek");
+  const toDek = (n, d) => {
+    if (n === 0n) return 0;
+    const neg = n < 0n;
+    if (neg) n = -n;
+    const s = 55 - (bitsOf(n) - bitsOf(d));
+    const num = s >= 0 ? n << BigInt(s) : n, den = s >= 0 ? d : d << BigInt(-s);
+    const q = num / den;
+    let sticky = num % den !== 0n;
+    const b = bitsOf(q), E = b - 1 - s;
+    if (E < -1076) return neg ? -0 : 0;
+    const p = E >= -1022 ? 53 : E + 1075;
+    const drop = b - p;
+    let m = q >> BigInt(drop);
+    const rb = (q >> BigInt(drop - 1)) & 1n;
+    if ((q & ((1n << BigInt(drop - 1)) - 1n)) !== 0n) sticky = true;
+    if (rb === 1n && (sticky || (m & 1n) === 1n)) m += 1n;
+    const v = Number(m) * Math.pow(2, E - p + 1);
+    if (v === Infinity) throw tooBigDek();
+    return neg ? -v : v;
+  };
+  // the exact fraction a dek holds
+  const dekParts = x => {
+    if (!Number.isFinite(x)) throw rt("ArgumentError", `${fmtDouble(x)} isn't a number with an exact value`);
+    const f = new Float64Array([x]), u = new BigUint64Array(f.buffer)[0];
+    const neg = (u >> 63n) === 1n, ex = Number((u >> 52n) & 0x7ffn), man = u & ((1n << 52n) - 1n);
+    let n = ex === 0 ? man : man | (1n << 52n);
+    let e = ex === 0 ? -1074 : ex - 1075;
+    if (neg) n = -n;
+    while (e < 0 && n !== 0n && (n & 1n) === 0n) { n >>= 1n; e++; }
+    if (n === 0n) return [0n, 1n];
+    return e >= 0 ? [n << BigInt(e), 1n] : [n, 1n << BigInt(-e)];
+  };
+  const textToZan = (o, vm) => {
+    const t = o.replace(WS, "");
+    if (!/^[+-]?[0-9]+$/.test(t)) throw rt("ParseError", `${quote(o).slice(0, 220)} isn't a whole number`);
+    if (t.length > 400000) throw zTooBig();
+    const z = BigInt(t);
+    vm.xwork += (((t.length >> 4) + 1) * ((t.length >> 4) + 1)) >> 6;
+    return zres(z, vm);
+  };
+  const textToSef = (o, vm) => {
+    const t = o.replace(WS, "");
+    let m = /^([+-]?[0-9]+)\/([0-9]+)$/.exec(t);
+    if (m) { if (t.length > 400000) throw zTooBig(); return sefOf(BigInt(m[1]), BigInt(m[2]), vm); }
+    m = /^([+-]?)([0-9]+)(?:\.([0-9]+))?$/.exec(t);
+    if (!m) throw rt("ParseError", `${quote(o).slice(0, 220)} isn't a fraction like 3/4 or 1.25`);
+    if (t.length > 400000) throw zTooBig();
+    const fr = m[3] || "";
+    return sefOf(BigInt(m[1] + m[2] + fr), 10n ** BigInt(fr.length), vm);
+  };
+  // tal as 64-bit two's complement for the bit functions
+  const shiftBad = n => rt("ArgumentError", `can't shift by ${n} places`);
+  const shlZ = (x, n, vm) => {
+    if (n < 0) throw shiftBad(n);
+    if (x === 0n) return 0n;
+    if (bitsOf(x) + Number(n) > MAX_ZBITS) throw zTooBig();
+    return zres(x << BigInt(n), vm);
+  };
+  const shrZ = (x, n) => { if (n < 0) throw shiftBad(n); return x >> BigInt(n); };
+  const popZ = x => { let s = absB(x).toString(2), c = 0; for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) === 49) c++; return c; };
+  // fdlibm's exp (Sun, 1993), the one Java's StrictMath uses, so both VMs agree to the last bit
+  const fdExp = (() => {
+    const halF = [0.5, -0.5], huge = 1.0e+300, twom1000 = 9.33263618503218878990e-302;
+    const oT = 7.09782712893383973096e+02, uT = -7.45133219101941108420e+02;
+    const ln2HI = [6.93147180369123816490e-01, -6.93147180369123816490e-01], ln2LO = [1.90821492927058770002e-10, -1.90821492927058770002e-10];
+    const invln2 = 1.44269504088896338700e+00, P1 = 1.66666666666666019037e-01, P2 = -2.77777777770155933842e-03,
+      P3 = 6.61375632143793436117e-05, P4 = -1.65339022054652515390e-06, P5 = 4.13813679705723846039e-08;
+    const dv = new DataView(new ArrayBuffer(8));
+    const hiOf = v => { dv.setFloat64(0, v); return dv.getInt32(0); };
+    const loOf = v => { dv.setFloat64(0, v); return dv.getUint32(4); };
+    const addHi = (v, k) => { dv.setFloat64(0, v); dv.setInt32(0, (dv.getInt32(0) + k) | 0); return dv.getFloat64(0); };
+    return x => {
+      let hi = 0, lo = 0, k = 0;
+      let hx = hiOf(x);
+      const xsb = (hx >>> 31) & 1;
+      hx &= 0x7fffffff;
+      if (hx >= 0x40862E42) {
+        if (hx >= 0x7ff00000) {
+          if (((hx & 0xfffff) | loOf(x)) !== 0) return x + x;
+          return xsb === 0 ? x : 0.0;
+        }
+        if (x > oT) return huge * huge;
+        if (x < uT) return twom1000 * twom1000;
+      }
+      if (hx > 0x3fd62e42) {
+        if (hx < 0x3FF0A2B2) { hi = x - ln2HI[xsb]; lo = ln2LO[xsb]; k = 1 - xsb - xsb; }
+        else { k = Math.trunc(invln2 * x + halF[xsb]) | 0; const t = k; hi = x - t * ln2HI[0]; lo = t * ln2LO[0]; }
+        x = hi - lo;
+      } else if (hx < 0x3e300000) {
+        if (huge + x > 1.0) return 1.0 + x;
+      } else k = 0;
+      const t = x * x;
+      const c = x - t * (P1 + t * (P2 + t * (P3 + t * (P4 + t * P5))));
+      if (k === 0) return 1.0 - ((x * c) / (c - 2.0) - x);
+      const y = 1.0 - ((lo - (x * c) / (2.0 - c)) - hi);
+      if (k >= -1021) return addHi(y, k << 20);
+      return addHi(y, (k + 1000) << 20) * twom1000;
+    };
+  })();
+
   function textToInt(o) {
     if (!/^[ \t\n\v\f\r]*[+-]?[0-9]+[ \t\n\v\f\r]*$/.test(o)) throw rt("ParseError", `${quote(o).slice(0, 220)} isn't a whole number`);
     const t = o.replace(WS, "");
@@ -277,23 +445,137 @@
     "l.pop": a => { if (!a[0].length) throw rt("EmptyListError", "can't pop from an empty list"); return a[0].pop(); },
     "l.clear": a => { a[0].length = 0; },
     "l.reversed": (a, t, vm) => { vm.spend(a[0].length); return a[0].map(x => copyV(vm.types, t, x)).reverse(); },
-    "l.sorted": (a, t, vm) => { vm.spend(a[0].length); return a[0].slice().sort((x, y) => (x < y ? -1 : x > y ? 1 : 0)); },
+    "l.sorted": (a, t, vm) => {
+      vm.spend(a[0].length);
+      if (vm.types[t].k === "sef") return a[0].slice().sort(cmpQ);
+      return a[0].slice().sort((x, y) => (x < y ? -1 : x > y ? 1 : 0));
+    },
     "l.sumi": a => { let s = 0; for (const x of a[0]) s = addI(s, x); return s; },
     "l.sumr": a => { let s = 0; for (const x of a[0]) s += toR(x); return s; },
-    "l.min": a => {
+    "l.min": (a, t, vm) => {
       if (!a[0].length) throw rt("EmptyListError", "can't take the min of an empty list");
       let m = a[0][0];
+      if (vm.types[t].k === "sef") { for (const x of a[0]) if (cmpQ(x, m) < 0) m = x; return m; }
       for (const x of a[0]) { if (Number.isNaN(x)) return NaN; if (x < m) m = x; }
       return m;
     },
-    "l.max": a => {
+    "l.max": (a, t, vm) => {
       if (!a[0].length) throw rt("EmptyListError", "can't take the max of an empty list");
       let m = a[0][0];
+      if (vm.types[t].k === "sef") { for (const x of a[0]) if (cmpQ(x, m) > 0) m = x; return m; }
       for (const x of a[0]) { if (Number.isNaN(x)) return NaN; if (x > m) m = x; }
       return m;
-    }
+    },
+    // ---- zan: whole numbers of any size
+    "z.of": a => zint(a[0]),
+    "z.toi": a => { const z = a[0]; if (z > I_MAX || z < I_MIN) throw rt("OverflowError", `${String(z).slice(0, 200)} doesn't fit in a tal`); return canon(z); },
+    "z.add": (a, t, vm) => { work1(vm, a[0], a[1]); return zres(a[0] + a[1], vm); },
+    "z.sub": (a, t, vm) => { work1(vm, a[0], a[1]); return zres(a[0] - a[1], vm); },
+    "z.mul": (a, t, vm) => { if (bitsOf(a[0]) + bitsOf(a[1]) > MAX_ZBITS + 1) throw zTooBig(); work2(vm, a[0], a[1]); return zres(a[0] * a[1], vm); },
+    "z.div": (a, t, vm) => { if (a[1] === 0n) throw zeroDiv(); work2(vm, a[0], a[1]); return zres(a[0] / a[1], vm); },
+    "z.mod": (a, t, vm) => { if (a[1] === 0n) throw zeroDiv(); work2(vm, a[0], a[1]); return zres(a[0] % a[1], vm); },
+    "z.neg": (a, t, vm) => zres(-a[0], vm),
+    "z.cmp": (a, t, vm) => { work1(vm, a[0], a[1]); return cmpB(a[0], a[1]); },
+    "z.pow": (a, t, vm) => {
+      const x = a[0], e = a[1];
+      if (e < 0) throw rt("ArgumentError", `a zan can only be raised to a whole power of 0 or more, not ${e}`);
+      if (e === 0 || x === 1n) return 1n;
+      if (x === 0n) return 0n;
+      if (x === -1n) return big(e) % 2n === 0n ? 1n : -1n;
+      if ((bitsOf(x) - 1) * Number(e) > MAX_ZBITS) throw zTooBig();
+      const r = x ** big(e);
+      vm.xwork += (wordsOf(r) * wordsOf(r)) >> 6;
+      return zres(r, vm);
+    },
+    "z.gcd": (a, t, vm) => { workG(vm, a[0], a[1]); return gcdB(a[0], a[1]); },
+    "z.isqrt": (a, t, vm) => {
+      const x = a[0];
+      if (x < 0n) throw rt("ArgumentError", `${String(x).slice(0, 200)} has no whole square root`);
+      if (x < 2n) return x;
+      vm.xwork += (wordsOf(x) * wordsOf(x)) >> 4;
+      let r = 1n << BigInt((bitsOf(x) + 1) >> 1);
+      for (;;) { const y = (r + x / r) >> 1n; if (y >= r) return r; r = y; }
+    },
+    "z.abs": (a, t, vm) => zres(absB(a[0]), vm),
+    "z.tor": a => toDek(a[0], 1n),
+    "z.ofr": (a, t, vm) => { if (typeof a[0] === "bigint") return a[0]; const [n, d] = dekParts(a[0]); return zres(n / d, vm); },
+    "z.parse": (a, t, vm) => textToZan(a[0], vm),
+    // ---- sef: exact fractions
+    "q.ofz": a => sefZ(a[0]),
+    "q.make": (a, t, vm) => sefOf(a[0], a[1], vm),
+    "q.add": (a, t, vm) => { const [x, y] = a; return sefOf(x.n * y.d + y.n * x.d, x.d * y.d, vm); },
+    "q.sub": (a, t, vm) => { const [x, y] = a; return sefOf(x.n * y.d - y.n * x.d, x.d * y.d, vm); },
+    "q.mul": (a, t, vm) => { const [x, y] = a; return sefOf(x.n * y.n, x.d * y.d, vm); },
+    "q.div": (a, t, vm) => { const [x, y] = a; if (y.n === 0n) throw zeroDiv(); return sefOf(x.n * y.d, x.d * y.n, vm); },
+    "q.neg": a => new Sef(-a[0].n, a[0].d),
+    "q.cmp": (a, t, vm) => { work1(vm, a[0].n, a[1].d); work1(vm, a[1].n, a[0].d); return cmpQ(a[0], a[1]); },
+    "q.pow": (a, t, vm) => {
+      const x = a[0], e = a[1];
+      if (e === 0) return sefZ(1n);
+      if (x.n === 0n) { if (e < 0) throw zeroDiv(); return x; }
+      const k = e < 0 ? -big(e) : big(e);
+      if ((Math.max(bitsOf(x.n), bitsOf(x.d)) - 1) * Number(k) > MAX_ZBITS) throw zTooBig();
+      let n = x.n ** k, d = x.d ** k;
+      vm.xwork += (wordsOf(n) * wordsOf(n) + wordsOf(d) * wordsOf(d)) >> 6;
+      zres(n, vm); zres(d, vm);
+      if (e < 0) { const t2 = n; n = d; d = t2; if (d < 0n) { n = -n; d = -d; } }
+      return new Sef(n, d);
+    },
+    "q.abs": a => (a[0].n < 0n ? new Sef(-a[0].n, a[0].d) : a[0]),
+    "q.floor": a => floorQ(a[0]),
+    "q.trunc": a => a[0].n / a[0].d,
+    "q.num": a => a[0].n,
+    "q.den": a => a[0].d,
+    "q.tor": a => toDek(a[0].n, a[0].d),
+    "q.ofr": (a, t, vm) => { if (typeof a[0] === "bigint") return sefZ(a[0]); const [n, d] = dekParts(a[0]); return new Sef(zres(n, vm), d); },
+    "q.parse": (a, t, vm) => textToSef(a[0], vm),
+    // ---- bits of a tal, as 64-bit two's complement
+    "b.and": a => canon(big(a[0]) & big(a[1])),
+    "b.or": a => canon(big(a[0]) | big(a[1])),
+    "b.xor": a => canon(big(a[0]) ^ big(a[1])),
+    "b.not": a => canon(~big(a[0])),
+    "b.shl": a => { if (a[1] < 0) throw shiftBad(a[1]); if (a[0] === 0) return 0; if (a[1] > 64) throw overflow(); return chk64(big(a[0]) << big(a[1])); },
+    "b.shr": a => { if (a[1] < 0) throw shiftBad(a[1]); return canon(big(a[0]) >> big(a[1] > 64 ? 64 : a[1])); },
+    "b.count": a => popZ(big(a[0])),
+    "b.len": a => bitsOf(big(a[0])),
+    // ---- bits of a zan
+    "zb.and": (a, t, vm) => { work1(vm, a[0], a[1]); return zres(a[0] & a[1], vm); },
+    "zb.or": (a, t, vm) => { work1(vm, a[0], a[1]); return zres(a[0] | a[1], vm); },
+    "zb.xor": (a, t, vm) => { work1(vm, a[0], a[1]); return zres(a[0] ^ a[1], vm); },
+    "zb.not": (a, t, vm) => zres(~a[0], vm),
+    "zb.shl": (a, t, vm) => shlZ(a[0], a[1], vm),
+    "zb.shr": a => shrZ(a[0], a[1]),
+    "zb.count": (a, t, vm) => { vm.xwork += wordsOf(a[0]) >> 6; return popZ(a[0]); },
+    "zb.len": a => bitsOf(a[0]),
+    // ---- elementary functions, bit for bit the same as Java's StrictMath (fdlibm)
+    "math.log": a => Math.log(toR(a[0])),
+    "math.exp": a => fdExp(toR(a[0])),
+    "math.sin": a => Math.sin(toR(a[0])),
+    "math.cos": a => Math.cos(toR(a[0])),
+    "math.tan": a => Math.tan(toR(a[0])),
+    "math.atan": a => Math.atan(toR(a[0])),
+    "math.atan2": a => Math.atan2(toR(a[0]), toR(a[1])),
+    // ---- sums of exact lists
+    "l.sumz": (a, t, vm) => { let s = 0n; for (const x of a[0]) { work1(vm, s, x); s = zres(s + x, vm); } return s; },
+    "l.sumq": (a, t, vm) => { let s = sefZ(0n); for (const x of a[0]) s = sefOf(s.n * x.d + x.n * s.d, s.d * x.d, vm); return s; }
   };
   const BUILTIN_LIST = Object.keys(BUILTINS);
+  // what the exact-number, bit and elementary built-ins take and give
+  const XSIG = {
+    "z.of": [["I"], "Z"], "z.toi": [["Z"], "I"], "z.add": [["Z", "Z"], "Z"], "z.sub": [["Z", "Z"], "Z"], "z.mul": [["Z", "Z"], "Z"],
+    "z.div": [["Z", "Z"], "Z"], "z.mod": [["Z", "Z"], "Z"], "z.neg": [["Z"], "Z"], "z.cmp": [["Z", "Z"], "I"], "z.pow": [["Z", "I"], "Z"],
+    "z.gcd": [["Z", "Z"], "Z"], "z.isqrt": [["Z"], "Z"], "z.abs": [["Z"], "Z"], "z.tor": [["Z"], "R"], "z.ofr": [["n"], "Z"], "z.parse": [["T"], "Z"],
+    "q.ofz": [["Z"], "Q"], "q.make": [["Z", "Z"], "Q"], "q.add": [["Q", "Q"], "Q"], "q.sub": [["Q", "Q"], "Q"], "q.mul": [["Q", "Q"], "Q"],
+    "q.div": [["Q", "Q"], "Q"], "q.neg": [["Q"], "Q"], "q.cmp": [["Q", "Q"], "I"], "q.pow": [["Q", "I"], "Q"], "q.abs": [["Q"], "Q"],
+    "q.floor": [["Q"], "Z"], "q.trunc": [["Q"], "Z"], "q.num": [["Q"], "Z"], "q.den": [["Q"], "Z"], "q.tor": [["Q"], "R"], "q.ofr": [["n"], "Q"],
+    "q.parse": [["T"], "Q"],
+    "b.and": [["I", "I"], "I"], "b.or": [["I", "I"], "I"], "b.xor": [["I", "I"], "I"], "b.not": [["I"], "I"], "b.shl": [["I", "I"], "I"],
+    "b.shr": [["I", "I"], "I"], "b.count": [["I"], "I"], "b.len": [["I"], "I"],
+    "zb.and": [["Z", "Z"], "Z"], "zb.or": [["Z", "Z"], "Z"], "zb.xor": [["Z", "Z"], "Z"], "zb.not": [["Z"], "Z"], "zb.shl": [["Z", "I"], "Z"],
+    "zb.shr": [["Z", "I"], "Z"], "zb.count": [["Z"], "I"], "zb.len": [["Z"], "I"],
+    "math.log": [["n"], "R"], "math.exp": [["n"], "R"], "math.sin": [["n"], "R"], "math.cos": [["n"], "R"], "math.tan": [["n"], "R"],
+    "math.atan": [["n"], "R"], "math.atan2": [["n", "n"], "R"]
+  };
   const BUILTIN_FNS = BUILTIN_LIST.map(n => BUILTINS[n]);
   const BUILTIN_ID = {};
   BUILTIN_LIST.forEach((n, i) => { BUILTIN_ID[n] = i; });
@@ -343,7 +625,7 @@
         if (typeof u !== "string" || u.length > 200) fail(`type ${i} has a bad unit`);
         return { k, unit: u };
       }
-      if (k === "bool" || k === "text" || k === "nothing") return { k };
+      if (k === "bool" || k === "text" || k === "nothing" || k === "zan" || k === "sef") return { k };
       if (k === "list") { const e = OWN(d, "elem"); if (!isT(e)) fail(`type ${i} has a bad item type`); return { k, elem: e }; }
       if (k === "map") {
         const ky = OWN(d, "key"), v = OWN(d, "val");
@@ -416,7 +698,7 @@
     types.forEach((d, i) => {
       const inner = d.k === "list" ? [d.elem] : d.k === "map" ? [d.key, d.val] : d.k === "fn" ? d.params : d.k === "shape" ? d.fields.map(f => f[1]) : [];
       if (inner.some(j => types[j].k === "nothing")) fail(`type ${i} holds nothing`);
-      if (d.k === "map" && !["int", "bool", "text"].includes(types[d.key].k)) fail(`type ${i} is a kor whose keys aren't tal, vis or ser`);
+      if (d.k === "map" && !["int", "bool", "text", "zan"].includes(types[d.key].k)) fail(`type ${i} is a kor whose keys aren't tal, vis, ser or zan`);
     });
 
     const REP = new Array(nT);
@@ -425,7 +707,7 @@
       const d = types[i];
       return (REP[i] = d.k === "list" ? "L(" + rep(d.elem) + ")" : d.k === "map" ? "K(" + rep(d.key) + "|" + rep(d.val) + ")"
         : d.k === "fn" ? "F(" + d.params.map(rep).join(",") + ">" + rep(d.ret) + ")"
-        : d.k === "shape" ? "S" + i : { int: "I", real: "R", bool: "B", text: "T", nothing: "N" }[d.k]);
+        : d.k === "shape" ? "S" + i : { int: "I", real: "R", bool: "B", text: "T", nothing: "N", zan: "Z", sef: "Q" }[d.k]);
     };
     for (let i = 0; i < nT; i++) rep(i);
     const isList = r => r.startsWith("L(");
@@ -456,6 +738,19 @@
       if (typeof c === "number" && Number.isFinite(c)) { CR.push("R"); return c; }
       if (typeof c === "string") { CR.push("T"); return c; }
       if (typeof c === "boolean") { CR.push("B"); return c; }
+      // a zan is written {"zan":"digits"}, a sef {"sef":"n/d"}
+      if (c && typeof c === "object" && !Array.isArray(c) && Object.keys(c).length === 1 && typeof OWN(c, "zan") === "string") {
+        const ds = OWN(c, "zan");
+        if (ds.length <= 400000 && /^-?(0|[1-9][0-9]*)$/.test(ds)) { const z = BigInt(ds); if (bitsOf(z) <= MAX_ZBITS) { CR.push("Z"); return z; } }
+      }
+      if (c && typeof c === "object" && !Array.isArray(c) && Object.keys(c).length === 1 && typeof OWN(c, "sef") === "string") {
+        const ds = OWN(c, "sef"), m = ds.length <= 400000 ? /^(-?(?:0|[1-9][0-9]*))\/([1-9][0-9]*)$/.exec(ds) : null;
+        if (m) {
+          let n = BigInt(m[1]), d = BigInt(m[2]);
+          const g = gcdB(n, d); if (g !== 1n) { n /= g; d /= g; }
+          if (bitsOf(n) <= MAX_ZBITS && bitsOf(d) <= MAX_ZBITS) { CR.push("Q"); return new Sef(n, d); }
+        }
+      }
       if (c && typeof c === "object" && !Array.isArray(c) && Object.keys(c).length === 1) {
         const ds = OWN(c, "tal");
         if (typeof ds === "string" && /^-?(0|[1-9][0-9]{0,18})$/.test(ds)) {
@@ -463,7 +758,7 @@
           if (b >= I_MIN && b <= I_MAX) { CR.push("I"); return canon(b); }
         }
       }
-      fail(`constant ${i} isn't a number, text, tal or ya/nai`);
+      fail(`constant ${i} isn't a number, text, tal, zan, sef or ya/nai`);
     });
 
     // ---- functions
@@ -582,7 +877,8 @@
             if (et !== -1) typ(et);
             if (nm === "io.input" && !needs.includes("input")) bad("it reads input but doesn't list input in needs");
             const need = { "io.input": 0, "math.pow": 2, "math.maxi": 2, "math.mini": 2, "math.maxr": 2, "math.minr": 2, "s.has": 2, "s.starts": 2, "s.ends": 2,
-              "s.find": 2, "s.replace": 3, "s.repeat": 2, "s.split": 2, "l.has": 2, "l.find": 2, "l.join": 2, "l.add": 2, "l.insert": 3, "l.remove": 2 }[nm];
+              "s.find": 2, "s.replace": 3, "s.repeat": 2, "s.split": 2, "l.has": 2, "l.find": 2, "l.join": 2, "l.add": 2, "l.insert": 3, "l.remove": 2 }[nm] ??
+              (XSIG[nm] ? XSIG[nm][0].length : undefined);
             if (k !== (need === undefined ? 1 : need)) bad(`${nm} takes ${need === undefined ? 1 : need} values, not ${k}`);
             if (nm.startsWith("l.")) {
               const args = []; for (let i = 0; i < k; i++) args.unshift(pop());
@@ -599,11 +895,13 @@
                 "l.insert": () => { if (args[1] !== "I" || !fits(args[2], e)) bad("wrong kind of item"); return null; },
                 "l.remove": () => { if (args[1] !== "I") bad("a position must be tal"); return null; },
                 "l.pop": () => e, "l.clear": () => null, "l.reversed": () => L,
-                "l.sorted": () => { if (!(NUMR(e) || e === "T")) bad("only numbers and text can be sorted"); return L; },
+                "l.sorted": () => { if (!(NUMR(e) || e === "T" || e === "Z" || e === "Q")) bad("only numbers and text can be sorted"); return L; },
                 "l.sumi": () => { if (e !== "I") bad("sumi needs tal items"); return "I"; },
                 "l.sumr": () => { if (!NUMR(e)) bad("sum needs numbers"); return "R"; },
-                "l.min": () => { if (!NUMR(e)) bad("min needs numbers"); return e; },
-                "l.max": () => { if (!NUMR(e)) bad("max needs numbers"); return e; }
+                "l.sumz": () => { if (e !== "Z") bad("sumz needs zan items"); return "Z"; },
+                "l.sumq": () => { if (e !== "Q") bad("sumq needs sef items"); return "Q"; },
+                "l.min": () => { if (!(NUMR(e) || e === "Z" || e === "Q")) bad("min needs numbers"); return e; },
+                "l.max": () => { if (!(NUMR(e) || e === "Z" || e === "Q")) bad("max needs numbers"); return e; }
               }[nm]();
               if (res) push(res);
             } else {
@@ -612,7 +910,7 @@
                 "math.pow": [["n", "n"], "R"], "math.absi": [["I"], "I"], "math.absr": [["n"], "R"], "math.maxi": [["I", "I"], "I"], "math.mini": [["I", "I"], "I"],
                 "math.maxr": [["n", "n"], "R"], "math.minr": [["n", "n"], "R"], "s.upper": [["T"], "T"], "s.lower": [["T"], "T"], "s.trim": [["T"], "T"],
                 "s.has": [["T", "T"], "B"], "s.starts": [["T", "T"], "B"], "s.ends": [["T", "T"], "B"], "s.find": [["T", "T"], "I"],
-                "s.replace": [["T", "T", "T"], "T"], "s.repeat": [["T", "I"], "T"], "s.split": [["T", "T"], "L(T)"]
+                "s.replace": [["T", "T", "T"], "T"], "s.repeat": [["T", "I"], "T"], "s.split": [["T", "T"], "L(T)"], ...XSIG
               }[nm];
               for (let i = sig[0].length - 1; i >= 0; i--) { if (sig[0][i] === "n") num(); else want(sig[0][i]); }
               push(sig[1]);
@@ -702,7 +1000,7 @@
       this.input = input || "";
       seed = verify(seed);
       this.types = seed.types; this.consts = seed.consts; this.fns = seed.fns;
-      this.out = out; this.steps = 0; this.alloc = 0;
+      this.out = out; this.steps = 0; this.alloc = 0; this.xwork = 0;
     }
     // counts what a run creates in bulk, so one program can't take all the host's memory
     spend(n) { if ((this.alloc += n) > MAX_ALLOC) throw rt("OutOfMemoryError", "this program has made more than 536870912 characters and items — it ran out of memory"); }
@@ -711,6 +1009,8 @@
       const fns = this.fns, consts = this.consts, types = this.types, out = this.out;
       const limit = maxSteps || Infinity;
       const stack = [];
+      let sp = 0, sv;   // the stack is stack[0 ..< sp]; sv carries a value into it
+      const take = n => { sp -= n; return stack.slice(sp, sp + n); };
       const frames = [];
       let fn = fns[0], code = fn.code, locals = new Array(fn.slots), pc = 0, at = 0, steps = 0;
       let frame = { fn, locals, pc: 0, callLine: 0 };
@@ -722,28 +1022,28 @@
           if (++steps > limit) bad("StepLimit", `stopped after ${limit.toLocaleString("en")} steps`);
           switch (code[pc]) {
             case HALT: return;
-            case CONST: stack.push(consts[code[pc + 1]]); pc += 2; break;
-            case INT: stack.push(code[pc + 1]); pc += 2; break;
-            case POP: stack.pop(); pc += 1; break;
-            case DUP: stack.push(stack[stack.length - 1]); pc += 1; break;
-            case DUP2: { const n = stack.length; stack.push(stack[n - 2], stack[n - 1]); pc += 1; break; }
-            case LOAD: stack.push(locals[code[pc + 1]]); pc += 2; break;
-            case STORE: locals[code[pc + 1]] = stack.pop(); pc += 2; break;
-            case GETF: stack.push(stack.pop()[code[pc + 1]]); pc += 2; break;
-            case SETF: { const v = stack.pop(); stack.pop()[code[pc + 1]] = v; pc += 2; break; }
+            case CONST: { sv = consts[code[pc + 1]]; stack[sp++] = sv; } pc += 2; break;
+            case INT: { sv = code[pc + 1]; stack[sp++] = sv; } pc += 2; break;
+            case POP: stack[--sp]; pc += 1; break;
+            case DUP: { sv = stack[sp - 1]; stack[sp++] = sv; } pc += 1; break;
+            case DUP2: { const n = sp; { sv = stack[n - 2]; stack[sp++] = sv; sv = stack[n - 1]; stack[sp++] = sv; } pc += 1; break; }
+            case LOAD: { sv = locals[code[pc + 1]]; stack[sp++] = sv; } pc += 2; break;
+            case STORE: locals[code[pc + 1]] = stack[--sp]; pc += 2; break;
+            case GETF: { sv = stack[--sp][code[pc + 1]]; stack[sp++] = sv; } pc += 2; break;
+            case SETF: { const v = stack[--sp]; stack[--sp][code[pc + 1]] = v; pc += 2; break; }
             case GETI: {
-              const i0 = stack.pop(), o = stack.pop(), s0 = small(i0), i = s0 < 0 ? s0 + o.length : s0;
+              const i0 = stack[--sp], o = stack[--sp], s0 = small(i0), i = s0 < 0 ? s0 + o.length : s0;
               if (i < 0 || i >= o.length) bad("IndexError", `index ${i0} is outside the ${what(o)} (size ${o.length})`);
-              stack.push(o[i]); pc += 1; break;
+              { sv = o[i]; stack[sp++] = sv; } pc += 1; break;
             }
             case SETI: {
-              const v = stack.pop(), i0 = stack.pop(), o = stack.pop(), s0 = small(i0), i = s0 < 0 ? s0 + o.length : s0;
+              const v = stack[--sp], i0 = stack[--sp], o = stack[--sp], s0 = small(i0), i = s0 < 0 ? s0 + o.length : s0;
               if (i < 0 || i >= o.length) bad("IndexError", `index ${i0} is outside the list (size ${o.length})`);
               o[i] = v; pc += 1; break;
             }
-            case LEN: { const o = stack.pop(); stack.push(o instanceof Map ? o.size : o.length); pc += 1; break; }
+            case LEN: { const o = stack[--sp]; { sv = o instanceof Map ? o.size : o.length; stack[sp++] = sv; } pc += 1; break; }
             case SLICE: {
-              const b0 = stack.pop(), a0 = stack.pop(), o = stack.pop();
+              const b0 = stack[--sp], a0 = stack[--sp], o = stack[--sp];
               const A = big(a0), E = big(b0) + (code[pc + 1] ? 1n : 0n);
               if (A < 0n || E > BigInt(o.length) || A > E) bad("IndexError", `slice ${A}..<${E} is outside the ${what(o)} (size ${o.length})`);
               const a = Number(A), end = Number(E);
@@ -751,56 +1051,56 @@
               let r = o.slice(a, end);
               const d = types[code[pc + 2]];
               if (d.k === "list" && needsCopy(types, d.elem)) r = r.map(x => copyV(types, d.elem, x));
-              stack.push(r); pc += 3; break;
+              { sv = r; stack[sp++] = sv; } pc += 3; break;
             }
-            case ADDI: { const b = stack.pop(); stack.push(addI(stack.pop(), b)); pc += 1; break; }
-            case SUBI: { const b = stack.pop(); stack.push(subI(stack.pop(), b)); pc += 1; break; }
-            case MULI: { const b = stack.pop(); stack.push(mulI(stack.pop(), b)); pc += 1; break; }
+            case ADDI: { const b = stack[--sp]; { sv = addI(stack[--sp], b); stack[sp++] = sv; } pc += 1; break; }
+            case SUBI: { const b = stack[--sp]; { sv = subI(stack[--sp], b); stack[sp++] = sv; } pc += 1; break; }
+            case MULI: { const b = stack[--sp]; { sv = mulI(stack[--sp], b); stack[sp++] = sv; } pc += 1; break; }
             case DIVI: {
-              const b = stack.pop(), a = stack.pop();
+              const b = stack[--sp], a = stack[--sp];
               if (b === 0) bad("DivideByZeroError", "division by zero");
-              if (typeof a === "number" && typeof b === "number" && a <= 2147483647 && a >= -2147483647 && b <= 2147483647 && b >= -2147483647) stack.push(Math.trunc(a / b) + 0);
-              else stack.push(chk64(big(a) / big(b)));
+              if (typeof a === "number" && typeof b === "number" && a <= 2147483647 && a >= -2147483647 && b <= 2147483647 && b >= -2147483647) { sv = Math.trunc(a / b) + 0; stack[sp++] = sv; }
+              else { sv = chk64(big(a) / big(b)); stack[sp++] = sv; }
               pc += 1; break;
             }
             case MODI: {
-              const b = stack.pop(), a = stack.pop();
+              const b = stack[--sp], a = stack[--sp];
               if (b === 0) bad("DivideByZeroError", "division by zero");
-              stack.push(typeof a === "number" && typeof b === "number" ? (a % b) + 0 : canon(big(a) % big(b))); pc += 1; break;
+              { sv = typeof a === "number" && typeof b === "number" ? (a % b) + 0 : canon(big(a) % big(b)); stack[sp++] = sv; } pc += 1; break;
             }
-            case NEGI: stack.push(subI(0, stack.pop())); pc += 1; break;
-            case ADDR: { const b = toR(stack.pop()); stack.push(toR(stack.pop()) + b); pc += 1; break; }
-            case SUBR: { const b = toR(stack.pop()); stack.push(toR(stack.pop()) - b); pc += 1; break; }
-            case MULR: { const b = toR(stack.pop()); stack.push(toR(stack.pop()) * b); pc += 1; break; }
-            case DIVR: { const b = toR(stack.pop()); stack.push(toR(stack.pop()) / b); pc += 1; break; }
-            case MODR: { const b = toR(stack.pop()); stack.push(toR(stack.pop()) % b); pc += 1; break; }
-            case NEGR: stack.push(-toR(stack.pop())); pc += 1; break;
+            case NEGI: { sv = subI(0, stack[--sp]); stack[sp++] = sv; } pc += 1; break;
+            case ADDR: { const b = toR(stack[--sp]); { sv = toR(stack[--sp]) + b; stack[sp++] = sv; } pc += 1; break; }
+            case SUBR: { const b = toR(stack[--sp]); { sv = toR(stack[--sp]) - b; stack[sp++] = sv; } pc += 1; break; }
+            case MULR: { const b = toR(stack[--sp]); { sv = toR(stack[--sp]) * b; stack[sp++] = sv; } pc += 1; break; }
+            case DIVR: { const b = toR(stack[--sp]); { sv = toR(stack[--sp]) / b; stack[sp++] = sv; } pc += 1; break; }
+            case MODR: { const b = toR(stack[--sp]); { sv = toR(stack[--sp]) % b; stack[sp++] = sv; } pc += 1; break; }
+            case NEGR: { sv = -toR(stack[--sp]); stack[sp++] = sv; } pc += 1; break;
             case CONCAT: {
-              const b = stack.pop(), a = stack.pop(), n = a.length + b.length;
+              const b = stack[--sp], a = stack[--sp], n = a.length + b.length;
               if (n > MAX_TEXT) throw tooLong();
               if (n > 64) this.spend(n);
-              stack.push(a + b); pc += 1; break;
+              { sv = a + b; stack[sp++] = sv; } pc += 1; break;
             }
-            case LT: { const b = stack.pop(); stack.push(stack.pop() < b); pc += 1; break; }
-            case LE: { const b = stack.pop(); stack.push(stack.pop() <= b); pc += 1; break; }
-            case GT: { const b = stack.pop(); stack.push(stack.pop() > b); pc += 1; break; }
-            case GE: { const b = stack.pop(); stack.push(stack.pop() >= b); pc += 1; break; }
+            case LT: { const b = stack[--sp]; { sv = stack[--sp] < b; stack[sp++] = sv; } pc += 1; break; }
+            case LE: { const b = stack[--sp]; { sv = stack[--sp] <= b; stack[sp++] = sv; } pc += 1; break; }
+            case GT: { const b = stack[--sp]; { sv = stack[--sp] > b; stack[sp++] = sv; } pc += 1; break; }
+            case GE: { const b = stack[--sp]; { sv = stack[--sp] >= b; stack[sp++] = sv; } pc += 1; break; }
             // numbers compare exactly, a tal with a dek included
-            case EQ: { const b = stack.pop(); stack.push(stack.pop() == b); pc += 1; break; }
-            case NE: { const b = stack.pop(); stack.push(stack.pop() != b); pc += 1; break; }
-            case EQD: { const b = stack.pop(); stack.push(eqV(types, code[pc + 1], stack.pop(), b)); pc += 2; break; }
-            case NED: { const b = stack.pop(); stack.push(!eqV(types, code[pc + 1], stack.pop(), b)); pc += 2; break; }
-            case NOT: stack.push(!stack.pop()); pc += 1; break;
+            case EQ: { const b = stack[--sp]; { sv = stack[--sp] == b; stack[sp++] = sv; } pc += 1; break; }
+            case NE: { const b = stack[--sp]; { sv = stack[--sp] != b; stack[sp++] = sv; } pc += 1; break; }
+            case EQD: { const b = stack[--sp]; { sv = eqV(types, code[pc + 1], stack[--sp], b); stack[sp++] = sv; } pc += 2; break; }
+            case NED: { const b = stack[--sp]; { sv = !eqV(types, code[pc + 1], stack[--sp], b); stack[sp++] = sv; } pc += 2; break; }
+            case NOT: { sv = !stack[--sp]; stack[sp++] = sv; } pc += 1; break;
             case JMP: pc = code[pc + 1]; break;
-            case JF: pc = stack.pop() ? pc + 2 : code[pc + 1]; break;
-            case JT: pc = stack.pop() ? code[pc + 1] : pc + 2; break;
-            case JFK: if (stack[stack.length - 1]) { stack.pop(); pc += 2; } else pc = code[pc + 1]; break;
-            case JTK: if (stack[stack.length - 1]) pc = code[pc + 1]; else { stack.pop(); pc += 2; } break;
+            case JF: pc = stack[--sp] ? pc + 2 : code[pc + 1]; break;
+            case JT: pc = stack[--sp] ? code[pc + 1] : pc + 2; break;
+            case JFK: if (stack[sp - 1]) { stack[--sp]; pc += 2; } else pc = code[pc + 1]; break;
+            case JTK: if (stack[sp - 1]) pc = code[pc + 1]; else { stack[--sp]; pc += 2; } break;
             case CALL: {
               const callee = fns[code[pc + 1]], n = code[pc + 2];
               if (frames.length > MAX_DEPTH) bad("StackOverflowError", `calls went too deep in '${callee.short}' — is a stopping case missing?`);
               const nl = new Array(callee.slots);
-              for (let i = n - 1; i >= 0; i--) nl[i] = stack.pop();
+              for (let i = n - 1; i >= 0; i--) nl[i] = stack[--sp];
               frame.pc = pc + 3;
               frame = { fn: callee, locals: nl, pc: 0, callLine: fn.lines[at] };
               frames.push(frame);
@@ -808,32 +1108,40 @@
               break;
             }
             case RET: case RETV: {
-              const v = code[pc] === RETV ? stack.pop() : undefined;
+              const v = code[pc] === RETV ? stack[--sp] : undefined;
               const isV = code[pc] === RETV;
               frames.pop();
               if (!frames.length) return;
               frame = frames[frames.length - 1];
               fn = frame.fn; code = fn.code; locals = frame.locals; pc = frame.pc;
-              if (isV) stack.push(v);
+              if (isV) { sv = v; stack[sp++] = sv; }
               break;
             }
             case CALLB: {
               const n = code[pc + 2];
-              const args = n ? stack.splice(stack.length - n, n) : [];
+              const args = n ? take(n) : [];
               const r = BUILTIN_FNS[code[pc + 1]](args, code[pc + 3], this);
-              if (r !== undefined) stack.push(r);
+              if (r !== undefined) { sv = r; stack[sp++] = sv; }
+              // big exact numbers cost steps in proportion to their size
+              if (this.xwork) { steps += this.xwork; this.xwork = 0; if (steps > limit) bad("StepLimit", `stopped after ${limit.toLocaleString("en")} steps`); }
               pc += 4; break;
             }
-            case STR: case STRN: { const t = fmtV(types, code[pc + 1], stack.pop(), code[pc] === STRN); if (t.length > 64) this.spend(t.length); stack.push(t); pc += 2; break; }
+            case STR: case STRN: {
+              fmtWork = 0;
+              const t = fmtV(types, code[pc + 1], stack[--sp], code[pc] === STRN);
+              if (t.length > 64) this.spend(t.length);
+              if (fmtWork) { steps += fmtWork; fmtWork = 0; if (steps > limit) bad("StepLimit", `stopped after ${limit.toLocaleString("en")} steps`); }
+              { sv = t; stack[sp++] = sv; } pc += 2; break;
+            }
             case LIST: case MAKE: {
               const n = code[pc] === LIST ? code[pc + 1] : code[pc + 2];
-              stack.push(n ? stack.splice(stack.length - n, n) : []);
+              { sv = n ? take(n) : []; stack[sp++] = sv; }
               pc += 3; break;
             }
-            case COPY: stack.push(copyV(types, code[pc + 1], stack.pop())); pc += 2; break;
-            case SETALL: { const v = stack.pop(), o = stack.pop(); for (let i = 0; i < v.length; i++) o[i] = v[i]; pc += 1; break; }
+            case COPY: { sv = copyV(types, code[pc + 1], stack[--sp]); stack[sp++] = sv; } pc += 2; break;
+            case SETALL: { const v = stack[--sp], o = stack[--sp]; for (let i = 0; i < v.length; i++) o[i] = v[i]; pc += 1; break; }
             case FILL: {
-              const v = stack.pop(), n0 = stack.pop(), n = small(n0);
+              const v = stack[--sp], n0 = stack[--sp], n = small(n0);
               if (n < 0) bad("ArgumentError", `can't fill a list with ${n0} items`);
               if (n > MAX_LIST) bad("OutOfMemoryError", "not enough memory for this list");
               const t = code[pc + 1];
@@ -842,64 +1150,64 @@
               this.spend(n * each);
               const r = new Array(n);
               for (let i = 0; i < n; i++) r[i] = cloneV(types, t, v);
-              stack.push(r); pc += 2; break;
+              { sv = r; stack[sp++] = sv; } pc += 2; break;
             }
-            case SAY: out(stack.pop() + "\n"); pc += 1; break;
-            case WRITE: out(stack.pop()); pc += 1; break;
+            case SAY: out(stack[--sp] + "\n"); pc += 1; break;
+            case WRITE: out(stack[--sp]); pc += 1; break;
             case TOINT: {
-              const x = stack.pop();
-              if (typeof x === "bigint") { stack.push(x); pc += 1; break; }
+              const x = stack[--sp];
+              if (typeof x === "bigint") { { sv = x; stack[sp++] = sv; } pc += 1; break; }
               if (!(x >= -9223372036854775808 && x < 9223372036854775808)) bad("OverflowError", `${fmtDouble(x)} doesn't fit in a tal`);
-              stack.push(canon(BigInt(Math.trunc(x)))); pc += 1; break;
+              { sv = canon(BigInt(Math.trunc(x))); stack[sp++] = sv; } pc += 1; break;
             }
-            case TOREAL: { const x = stack.pop(); stack.push(typeof x === "bigint" ? Number(x) : x); pc += 1; break; }
-            case WIDEN: stack.push(toR(stack.pop())); pc += 1; break;
-            case PARSEI: stack.push(textToInt(stack.pop())); pc += 1; break;
-            case PARSER: stack.push(textToReal(stack.pop())); pc += 1; break;
+            case TOREAL: { const x = stack[--sp]; { sv = typeof x === "bigint" ? Number(x) : x; stack[sp++] = sv; } pc += 1; break; }
+            case WIDEN: { sv = toR(stack[--sp]); stack[sp++] = sv; } pc += 1; break;
+            case PARSEI: { sv = textToInt(stack[--sp]); stack[sp++] = sv; } pc += 1; break;
+            case PARSER: { sv = textToReal(stack[--sp]); stack[sp++] = sv; } pc += 1; break;
             case FAIL: {
-              const e = rt(consts[code[pc + 1]], stack.pop());
+              const e = rt(consts[code[pc + 1]], stack[--sp]);
               e.blameCaller = !!code[pc + 2];
               throw e;
             }
-            case STEPCHK: if (stack.pop() === 0) bad("ArgumentError", "a range can't step by 0"); pc += 1; break;
+            case STEPCHK: if (stack[--sp] === 0) bad("ArgumentError", "a range can't step by 0"); pc += 1; break;
             case RANGETEST: {
               const i = locals[code[pc + 1]], h = locals[code[pc + 2]], s = locals[code[pc + 3]];
-              stack.push(s > 0 ? (code[pc + 4] ? i <= h : i < h) : (code[pc + 4] ? i >= h : i > h));
+              { sv = s > 0 ? (code[pc + 4] ? i <= h : i < h) : (code[pc + 4] ? i >= h : i > h); stack[sp++] = sv; }
               pc += 5; break;
             }
             case KNEW: {
               const n = code[pc + 1], m = new Map();
-              const kv = n ? stack.splice(stack.length - 2 * n, 2 * n) : [];
+              const kv = n ? take(2 * n) : [];
               for (let i = 0; i < kv.length; i += 2) m.set(kv[i], kv[i + 1]);
-              stack.push(m); pc += 3; break;
+              { sv = m; stack[sp++] = sv; } pc += 3; break;
             }
-            case KGET: { const k = stack.pop(), m = stack.pop(); if (!m.has(k)) throw noKey(k); stack.push(m.get(k)); pc += 1; break; }
+            case KGET: { const k = stack[--sp], m = stack[--sp]; if (!m.has(k)) throw noKey(k); { sv = m.get(k); stack[sp++] = sv; } pc += 1; break; }
             case KSET: {
-              const v = stack.pop(), k = stack.pop(), m = stack.pop();
+              const v = stack[--sp], k = stack[--sp], m = stack[--sp];
               if (!m.has(k) && m.size >= MAX_LIST) throw korFull();
               m.set(k, v); pc += 1; break;
             }
-            case KHAS: { const k = stack.pop(); stack.push(stack.pop().has(k)); pc += 1; break; }
-            case KDEL: { const k = stack.pop(), m = stack.pop(); if (!m.delete(k)) throw noKey(k); pc += 1; break; }
+            case KHAS: { const k = stack[--sp]; { sv = stack[--sp].has(k); stack[sp++] = sv; } pc += 1; break; }
+            case KDEL: { const k = stack[--sp], m = stack[--sp]; if (!m.delete(k)) throw noKey(k); pc += 1; break; }
             case KKEYS: case KVALS: {
-              const m = stack.pop();
+              const m = stack[--sp];
               this.spend(m.size);
               let r = code[pc] === KKEYS ? [...m.keys()] : [...m.values()];
               const d = types[code[pc + 1]];
               if (needsCopy(types, d.elem)) r = r.map(x => copyV(types, d.elem, x));
-              stack.push(r); pc += 2; break;
+              { sv = r; stack[sp++] = sv; } pc += 2; break;
             }
-            case KGETOR: { const dflt = stack.pop(), k = stack.pop(), m = stack.pop(); stack.push(m.has(k) ? m.get(k) : dflt); pc += 1; break; }
-            case KCLEAR: stack.pop().clear(); pc += 1; break;
+            case KGETOR: { const dflt = stack[--sp], k = stack[--sp], m = stack[--sp]; { sv = m.has(k) ? m.get(k) : dflt; stack[sp++] = sv; } pc += 1; break; }
+            case KCLEAR: stack[--sp].clear(); pc += 1; break;
             case CLOS: {
               const n = code[pc + 2];
-              stack.push({ fi: code[pc + 1], caps: n ? stack.splice(stack.length - n, n) : [] });
+              { sv = { fi: code[pc + 1], caps: n ? take(n) : [] }; stack[sp++] = sv; }
               pc += 3; break;
             }
             case CALLV: {
               const n = code[pc + 1];
-              const args = n ? stack.splice(stack.length - n, n) : [];
-              const fv = stack.pop(), callee = fns[fv.fi];
+              const args = n ? take(n) : [];
+              const fv = stack[--sp], callee = fns[fv.fi];
               if (frames.length > MAX_DEPTH) bad("StackOverflowError", `calls went too deep in '${callee.short}' — is a stopping case missing?`);
               const nl = new Array(callee.slots);
               const c = fv.caps.length;

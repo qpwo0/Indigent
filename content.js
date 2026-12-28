@@ -255,6 +255,25 @@ kan 9007199254740993 = 9007199254740992.0
 kan 9007199254740993 tu dek          ~ tu dek rounds on purpose
 ven d dek : 9007199254740993         ~ stops: it can't be a dek exactly
 kan d`],
+ ["Exact numbers", "exact.ind", `~ zan: whole numbers of any size. sef: exact fractions.
+sil f zan : 1
+pas i ov 1 ta 30
+    f : f * i
+kan "30! = [f]"
+
+ven tenth sef : 0.1
+kan tenth + 0.2 = 0.3                ~ ya: 1/10 + 2/10 is exactly 3/10
+kan 0.1 + 0.2 = 0.3                  ~ nai: as dek they are rounded
+
+~ add 1/2 + 1/4 + ... + 1/2^20 exactly
+sil s sef : 0
+pas k ov 1 ta 20
+    s : s + nu.pot(nu.bol(1, 2), k)
+kan "[s], short of 1 by [1 - s]"
+kan s tu dek                         ~ rounded correctly, only when asked
+
+kan nu.ort(f, nu.pot(2 tu zan, 40))  ~ gcd: the 2s in 30!
+kan nu.say(255)                      ~ bits: how many ones`],
  ["Compile error", "oops.ind", `~ The compiler catches mistakes before anything runs.
 sil count : 0
 pas i ov 1 ta 3
@@ -359,6 +378,14 @@ kana box(fill: "*", w: 3)`],
 pas i ov 1 ta 25
     f : f * i              ~ 21! no longer fits
     kan "[i]! = [f]"`],
+ ["Exact numbers", "zan is a whole number of any size, and sef is an exact fraction, always in lowest terms. They never round and never overflow. A dek never turns exact by itself, and an exact number never turns into a dek by itself: write tu sef or tu dek.", `sil n zan : 1
+tiru 100
+    n : n * 2
+kan n
+ven price sef : 19.99
+kan price * 1.24              ~ exactly 61969/2500
+kan (price * 1.24) tu dek
+kan nu.bol(355, 113) - 3`],
  ["Numbers as ya or nai", "As in C, a number used as a condition is nai only when it is 0, and ya and nai count as 1 and 0 beside numbers. A tal becomes a dek by itself only when it fits exactly; tu dek rounds on purpose.", `ven scores : [0, 7, 0, 3]
 sil nonzero : 0
 pas s ov scores
@@ -408,7 +435,7 @@ const WORDS = [
  ["5.0 km · dek m/s", "a number with a unit · a type with a unit", "ven v dek m/s : 3.0 m/s"],
  ["tal 1 ta 6", "a number type that only holds that range (sal adds a step)", "olo die(f tal 1 ta 6)"],
  ["olo f[u](…)", "a function for any unit u, worked out at each call", "olo sq[u](x dek u) ru dek u^2"],
- ["[ser -> tal]", "a kor: values found by key; keys are tal, vis or ser", "ven age [ser -> tal] : [\"Ana\" -> 31]"],
+ ["[ser -> tal]", "a kor: values found by key; keys are tal, vis, ser or zan", "ven age [ser -> tal] : [\"Ana\" -> 31]"],
  ["[->] · m[k]", "an empty kor · the value for a key (stops if missing)", "age[\"Bo\"] : 4"],
  ["aho · kis · vos", "the value or a fallback · the keys · the values (kor)", "age.aho(\"Cy\", 0)"],
  ["kon · dro · vas", "has the key · remove a key · empty (kor)", "age.dro(\"Bo\")"],
@@ -420,5 +447,11 @@ const WORDS = [
  ["p tal : 1 · f(p: 2)", "a default value · a value given by name", "greet(mark: \"?\", name: \"Bo\")"],
  ["zo n · lum n", "a number as a condition: nai only when it is 0", "lum left"],
  ["ya + 1", "ya and nai are 1 and 0 beside numbers", "count : count + (x > 3)"],
- ["tu dek", "a tal as a dek, rounded if it must be; by itself it must fit exactly", "big tu dek"]
+ ["tu dek", "a tal as a dek, rounded if it must be; by itself it must fit exactly", "big tu dek"],
+ ["zan · sef", "a whole number of any size · an exact fraction, always reduced", "ven third sef : nu.bol(1, 3)"],
+ ["nu.bol · pay · nim", "make a fraction · its top · its bottom", "nu.bol(6, -8)"],
+ ["nu.ort · kok", "greatest common divisor · whole square root", "nu.ort(84, 36)"],
+ ["nu.bek · bul · bix · bot", "bits: and · or · either but not both · flip every bit", "nu.bix(6, 3)"],
+ ["nu.sol · sag · say · boy", "shift left (checked) · shift right · count the ones · bits needed", "nu.sol(1, 10)"],
+ ["nu.lun · ekp · sen · kos · tan · ata · ata2", "ln · e^x · sin · cos · tan · atan · atan of y/x by quadrant", "nu.ata2(1.0, -1.0)"]
 ];

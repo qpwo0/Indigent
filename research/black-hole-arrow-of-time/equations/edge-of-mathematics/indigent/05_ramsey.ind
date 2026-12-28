@@ -1,0 +1,67 @@
+~ 5. Ramsey numbers: R(3) = 6 by trying every colouring, R(4) > 17 by the Paley graph, and both
+~ of the document's bounds, 2^(k/2) < R(k) <= C(2k - 2, k - 1) <= 4^(k - 1), checked exactly.
+
+~ edge number of the pair i < j among n people
+olo pairno(i tal, j tal, n tal) ru tal : i * n - i * (i + 1) / 2 + (j - i - 1)
+
+~ does colouring c (bit e = 1: friends) of n people have 3 all friends or 3 all strangers?
+olo hasmono(c tal, n tal) ru vis
+    pas a ov 0 tai n
+        pas b ov a + 1 tai n
+            pas d ov b + 1 tai n
+                ven s : nu.bek(nu.sag(c, pairno(a, b, n)), 1) + nu.bek(nu.sag(c, pairno(a, d, n)), 1) + nu.bek(nu.sag(c, pairno(b, d, n)), 1)
+                zo s = 0 ul s = 3 ka tem ya
+    tem nai
+
+sil avoid5 : 0
+pas c ov 0 tai 1024
+    avoid5 : avoid5 + (na hasmono(c, 5))
+sil avoid6 : 0
+pas c ov 0 tai 32768
+    avoid6 : avoid6 + (na hasmono(c, 6))
+kan "5 people: [avoid5] of 1024 colourings avoid 3 friends and 3 strangers; 6 people: [avoid6] of 32768 do, so R(3) = 6"
+
+~ the Paley graph on 17 people: i and j are friends when i - j is a square mod 17
+sil sq : pila(17, nai)
+pas x ov 1 tai 17
+    sq[x * x % 17] : ya
+sil k4 : 0
+pas a ov 0 tai 17
+    pas b ov a + 1 tai 17
+        pas c ov b + 1 tai 17
+            pas d ov c + 1 tai 17
+                ven ps : [sq[b - a], sq[c - a], sq[d - a], sq[c - b], sq[d - b], sq[d - c]]
+                sil f : 0
+                pas p ov ps
+                    f : f + p
+                zo f = 0 ul f = 6 ka k4 : k4 + 1
+kan "Paley graph on 17: [k4] groups of 4 are all friends or all strangers, so R(4) > 17"
+
+~ the upper bound: Pascal's rule gives R(k) <= C(2k - 2, k - 1), and that is at most 4^(k - 1)
+olo choose(a zan, b tal) ru zan
+    sil r zan : 1
+    pas i ov 0 tai b
+        r : r * (a - i) / (i + 1)
+    tem r
+sil up : 0
+pas k ov 2 ta 300
+    up : up + (choose((2 * k - 2) tu zan, k - 1) <= nu.pot(4 tu zan, k - 1))
+kan "C(2k - 2, k - 1) <= 4^(k - 1) for [up] of 299 values of k from 2 to 300"
+ven r3 : choose(4 tu zan, 2)
+ven r4 : choose(6 tu zan, 3)
+kan "the rule gives R(3) <= [r3] and R(4) <= [r4]"
+
+~ the lower bound (Erdos 1947): with n = floor(2^(k/2)) people, C(n, k) 2^(1 - k(k-1)/2) < 1,
+~ so some colouring has no k all friends or all strangers. Checked as C(n, k) * 2 < 2^(k(k-1)/2).
+sil low : 0
+pas k ov 3 ta 200
+    ven n : nu.kok(nu.pot(2 tu zan, k))
+    low : low + (choose(n, k) * 2 < nu.pot(2 tu zan, k * (k - 1) / 2))
+kan "C(floor(2^(k/2)), k) 2^(1 - k(k-1)/2) < 1 for [low] of 198 values of k from 3 to 200"
+~ and the document's last step: 2^(1 + k/2) / k! < 1 for k >= 3, checked as 2^(2 + k) < (k!)^2
+sil last : 0
+sil fac zan : 2
+pas k ov 3 ta 200
+    fac : fac * k
+    last : last + (nu.pot(2 tu zan, 2 + k) < fac * fac)
+kan "2^(1 + k/2) < k! for [last] of 198 values of k from 3 to 200"

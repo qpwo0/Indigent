@@ -1,0 +1,70 @@
+~ 4. Kakeya sets over a finite field: the smallest ones in the plane, by trying every choice of
+~ lines, against Dvir's bound C(q + n - 1, n); and the count of polynomials that the proof uses.
+
+~ the points of F_q^2 are numbered x + q y
+olo smallest(q tal) ru tal
+    ~ q + 1 directions: (1, m) for each slope m, and (0, 1); a line in a direction is fixed by
+    ~ its offset c: y = m x + c, or x = c
+    ven dirs : q + 1
+    sil best : q * q + 1
+    sil choice : pila(dirs, 0)
+    sil total : 1
+    pas d ov 0 tai dirs
+        total : total * q
+    pas code ov 0 tai total
+        sil c : code
+        pas d ov 0 tai dirs
+            choice[d] : c % q
+            c : c / q
+        sil hit : pila(q * q, nai)
+        sil size : 0
+        pas d ov 0 tai dirs
+            pas x ov 0 tai q
+                sil pt : 0
+                zo d < q
+                    pt : x + q * ((d * x + choice[d]) % q)
+                zal
+                    pt : choice[d] + q * x
+                zo na hit[pt]
+                    hit[pt] : ya
+                    size : size + 1
+        zo size < best ka best : size
+    tem best
+
+olo choose(a tal, b tal) ru zan
+    sil r zan : 1
+    pas i ov 0 tai b
+        r : r * (a - i) / (i + 1)
+    tem r
+
+~ in the plane, the smallest Kakeya sets, and the bound
+pas q ov [2, 3, 5]
+    ven s : smallest(q)
+    kan "q = [q]: smallest Kakeya set [s]; Dvir's bound C(q + 1, 2) = [choose(q + 1, 2)]; bound holds: [s tu zan >= choose(q + 1, 2)]"
+
+~ step 1 of the proof: the polynomials in n variables of degree at most q - 1 have exactly
+~ C(q + n - 1, n) coefficients. Counted here monomial by monomial for small n and q.
+olo monomials(n tal, d tal) ru tal
+    ~ the number of exponent vectors of length n with sum at most d
+    zo n = 0 ka tem 1
+    sil s : 0
+    pas e ov 0 ta d
+        s : s + monomials(n - 1, d - e)
+    tem s
+sil agree : 0
+sil cases : 0
+pas n ov 1 ta 5
+    pas q ov [2, 3, 4, 5, 7, 8, 9]
+        cases : cases + 1
+        agree : agree + (monomials(n, q - 1) tu zan = choose(q + n - 1, n))
+kan "monomials of degree at most q - 1 in n variables: C(q + n - 1, n) in [agree] of [cases] cases"
+
+~ and C(q + n - 1, n) >= q^n / n!, exactly, for q and n up to 30
+sil holds : 0
+pas n ov 1 ta 30
+    pas q ov 2 ta 30
+        sil fac zan : 1
+        pas i ov 1 ta n
+            fac : fac * i
+        holds : holds + (choose(q + n - 1, n) * fac >= nu.pot(q tu zan, n))
+kan "C(q + n - 1, n) >= q^n / n! for [holds] of 870 pairs (q from 2 and n from 1, up to 30)"

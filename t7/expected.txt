@@ -96,7 +96,7 @@ index -5 is outside the list (size 4)
 prog.ind:1:9: error: can't tell what [->] holds here — give it a type, like ven m [ser -> tal] : [->]
 
 ### error case 2 (exit 1)
-prog.ind:1:7: error: a kor's keys must be tal, vis or ser, not dek
+prog.ind:1:7: error: a kor's keys must be tal, vis, ser or zan, not dek
 
 ### error case 3 (exit 1)
 prog.ind:1:13: error: give 'x' a type, like olo(x tal) : ... — nothing here says what it takes

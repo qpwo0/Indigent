@@ -1,0 +1,61 @@
+~ 8. Sphere packing: the steps of Blichfeldt's upper bound, checked exactly, and both bounds
+~ against the densities of the best packings known.
+
+~ (a) The identity behind step 1: for points c_1..c_m and any x,
+~     sum over i < j of |c_i - c_j|^2 = m sum |c_i - x|^2 - |sum (c_i - x)|^2,
+~ so the left side is at most m sum r_i^2. Checked exactly at random fractional points.
+sil seed : 20261228
+sil holds : 0
+pas trial ov 0 tai 300
+    seed : seed * 48271 % 2147483647
+    ven dim : 2 + seed % 6
+    seed : seed * 48271 % 2147483647
+    ven m : 2 + seed % 7
+    sil pts [[sef]] : []
+    pas i ov 0 ta m
+        sil p [sef] : []
+        pas d ov 0 tai dim
+            seed : seed * 48271 % 2147483647
+            p.pon(nu.bol(seed % 61 - 30, seed / 61 % 9 + 1))
+        pts.pon(p)
+    ~ the last point is x
+    ven x : pts[m]
+    sil lhs sef : 0
+    pas i ov 0 tai m
+        pas j ov i + 1 tai m
+            pas d ov 0 tai dim
+                lhs : lhs + (pts[i][d] - pts[j][d]) * (pts[i][d] - pts[j][d])
+    sil sr sef : 0
+    sil tot sef : 0
+    pas d ov 0 tai dim
+        sil s sef : 0
+        pas i ov 0 tai m
+            sr : sr + (pts[i][d] - x[d]) * (pts[i][d] - x[d])
+            s : s + (pts[i][d] - x[d])
+        tot : tot + s * s
+    holds : holds + (lhs = m * sr - tot ek lhs <= m * sr)
+kan "(a) the identity and the inequality hold exactly in [holds] of 300 random cases"
+
+~ (b) step 2: with centres at least 2 apart, sum r_i^2 >= 2(m - 1), so the weights
+~ 2 - r_i^2 add to at most 2m - 2(m - 1) = 2. And step 3: a soft ball weighs
+~ 2 V_n R^n - n V_n R^(n+2) / (n + 2) with R^2 = 2, which is V_n 2^(n/2) 4 / (n + 2).
+sil ok3 : 0
+pas n ov 1 ta 1000
+    ok3 : ok3 + (2 - nu.bol(n, 1) * 2 / (n + 2) = nu.bol(4, n + 2))
+kan "(b) 2 - 2n / (n + 2) = 4 / (n + 2) for [ok3] of 1000 dimensions"
+
+~ (c) the bounds 2^(-n) <= density <= (n + 2) / 2 * 2^(-n/2), against the best packings known
+ven dims [tal] : [1, 2, 3, 8, 24]
+ven pi : nu.pi
+ven best [dek] : [1.0, pi / nu.kar(12.0), pi / nu.kar(18.0), nu.pot(pi, 4.0) / 384.0, nu.pot(pi, 12.0) / 479001600.0]
+ven names [ser] : ["the line", "hexagonal", "face-centred cubic", "E8", "Leech lattice"]
+pas i ov 0 tai dims.lar
+    ven n : dims[i] tu dek
+    ven lo : nu.pot(2.0, 0.0 - n)
+    ven hi : (n + 2.0) / 2.0 * nu.pot(2.0, 0.0 - n / 2.0)
+    kan "(c) n = [dims[i]], [names[i]]: [lo] <= [best[i]] <= [hi]: [lo <= best[i] ek best[i] <= hi]"
+~ and the lower bound never passes the upper one: 2 <= (n + 2) 2^(n/2), exactly, as 4 <= (n+2)^2 2^n
+sil ok4 : 0
+pas n ov 1 ta 1000
+    ok4 : ok4 + (4 <= (n + 2) * (n + 2) * nu.pot(2 tu zan, n))
+kan "(c) 2^(-n) <= (n + 2) / 2 * 2^(-n/2) for [ok4] of 1000 dimensions"

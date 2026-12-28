@@ -59,11 +59,11 @@ top
 2500000000000000000
 -42
 
-### error case 1 (exit 1)
-prog.ind:1:5: error: this number is too big for a tal, which holds -9223372036854775808 to 9223372036854775807 — use dek for bigger numbers
+### error case 1 (exit 0)
+9223372036854775808
 
-### error case 2 (exit 1)
-prog.ind:1:6: error: this number is too big for a tal, which holds -9223372036854775808 to 9223372036854775807 — use dek for bigger numbers
+### error case 2 (exit 0)
+-9223372036854775809
 
 ### error case 3 (exit 1)
 Indigent stopped on line 1 (too big):

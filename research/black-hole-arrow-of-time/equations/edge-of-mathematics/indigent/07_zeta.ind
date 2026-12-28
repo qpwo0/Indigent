@@ -1,0 +1,17 @@
+~ 7. No zeros of zeta on Re s = 1: the one identity the proof rests on, checked exactly,
+~ and the inequality it gives, checked across angles.
+~ 3 + 4 cos t + cos 2t = 2 (1 + cos t)^2. With c = cos t, cos 2t = 2c^2 - 1, so both sides are
+~ polynomials in c of degree 2: agreeing at 3 points proves it. Checked at 21 exact fractions.
+sil agree : 0
+pas k ov -10 ta 10
+    ven c : nu.bol(k, 10)
+    agree : agree + (3 + 4 * c + (2 * c * c - 1) = 2 * (1 + c) * (1 + c))
+kan "3 + 4c + (2c^2 - 1) = 2 (1 + c)^2 at [agree] of 21 exact points, so for every angle"
+sil least : 10.0
+sil below : 0
+pas k ov 0 tai 100000
+    ven t : (k tu dek) * 0.001
+    ven v : 3.0 + 4.0 * nu.kos(t) + nu.kos(2.0 * t)
+    zo v < least ka least : v
+    zo v < -0.000000000001 ka below : below + 1
+kan "over 100000 angles the smallest value of 3 + 4 cos t + cos 2t is [least]: 0 up to rounding; [below] values fall below -10^-12"

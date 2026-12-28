@@ -1,0 +1,67 @@
+~ 6. Union-closed sets: every union-closed collection on four elements, checked exactly.
+~ A set of the elements 0..3 is a 4-bit number; a collection is a 16-bit number.
+olo closed(f tal) ru vis
+    pas a ov 0 tai 16
+        zo nu.bek(nu.sag(f, a), 1) = 1
+            pas b ov a + 1 tai 16
+                zo nu.bek(nu.sag(f, b), 1) = 1 ek nu.bek(nu.sag(f, nu.bul(a, b)), 1) = 0 ka tem nai
+    tem ya
+sil count : 0
+sil others : 0
+sil withempty : 0
+sil half : 0
+sil one : 0
+sil onegood : 0
+sil two : 0
+sil twogood : 0
+pas f ov 1 tai 65536
+    zo nu.say(f) = 1 ek f =/= 1 ka others : others + 1
+    zo nu.say(f) >= 2 ek closed(f)
+        count : count + 1
+        zo nu.bek(f, 1) = 1 ka withempty : withempty + 1
+        ven size : nu.say(f)
+        ~ how many sets hold each element
+        sil cnt : [0, 0, 0, 0]
+        pas a ov 0 tai 16
+            zo nu.bek(nu.sag(f, a), 1) = 1
+                pas x ov 0 tai 4
+                    zo nu.bek(nu.sag(a, x), 1) = 1 ka cnt[x] : cnt[x] + 1
+        sil best : 0
+        pas x ov 0 tai 4
+            zo 2 * cnt[x] >= size ka best : 1
+        half : half + best
+        ~ the document's two lemmas: a one-element set in the collection, or a two-element one
+        pas x ov 0 tai 4
+            zo nu.bek(nu.sag(f, nu.sol(1, x)), 1) = 1
+                one : one + 1
+                onegood : onegood + (2 * cnt[x] >= size)
+        pas x ov 0 tai 4
+            pas y ov x + 1 tai 4
+                zo nu.bek(nu.sag(f, nu.sol(1, x) + nu.sol(1, y)), 1) = 1
+                    two : two + 1
+                    twogood : twogood + (2 * cnt[x] >= size ul 2 * cnt[y] >= size)
+kan "union-closed collections on 4 elements with at least two members: [count] ([withempty] of them hold the empty set)"
+kan "with the [others] one-member collections other than the empty set alone, that makes [count + others]"
+kan "some element is in at least half the sets in [half] of them"
+kan "a one-element set {x}: x is in at least half the sets in [onegood] of [one] cases"
+kan "a two-element set {x, y}: x or y is in at least half in [twogood] of [two] cases"
+
+~ the inequality the 38.19% proof takes from Alweiss, Huang and Sellke:
+~ h(xy) >= (phi / 2) (x h(y) + y h(x)), with h the entropy of a coin in bits. A grid check, not a proof.
+olo h(p dek) ru dek
+    zo p <= 0.0 ul p >= 1.0 ka tem 0.0
+    tem 0.0 - (p * nu.lun(p) + (1.0 - p) * nu.lun(1.0 - p)) / nu.lun(2.0)
+ven phi : (1.0 + nu.kar(5.0)) / 2.0
+ven g : 1500
+sil fails : 0
+sil least : 1.0
+pas i ov 1 tai g
+    ven x : (i tu dek) / (g tu dek)
+    ven hx : h(x)
+    pas j ov 1 tai g
+        ven y : (j tu dek) / (g tu dek)
+        ven gap : h(x * y) - phi / 2.0 * (x * h(y) + y * hx)
+        zo gap < least ka least : gap
+        zo gap < -0.000000000001 ka fails : fails + 1
+kan "the inequality on a [g - 1] x [g - 1] grid: [fails] points fail beyond rounding; the smallest gap is [least]"
+kan "so some element is in at least 1 - 1/phi = [1.0 - 1.0 / phi] of the sets"

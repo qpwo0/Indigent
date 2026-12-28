@@ -1,0 +1,259 @@
+~ 2. Cycle double covers: the document's construction, run on real graphs.
+~ Every graph here is cubic and bridgeless. For each one the program
+~   1. finds a nowhere-zero flow with labels in F_2^3 (Jaeger's 8-flow), as three even
+~      subgraphs whose union is every edge,
+~   2. solves the linear system of step 2 over F_2 for a triple t(v) at every vertex,
+~   3. builds the 8 sets of edges and checks that each meets every vertex 0 or 2 times
+~      (so it is a union of loops) and that every edge is used exactly twice.
+~ Edge sets and vertex triples are bit masks; the linear system uses zan masks.
+
+kel Rng
+    s tal
+    olo nxt!(n tal) ru tal
+        mi.s : mi.s * 48271 % 2147483647
+        tem mi.s % n
+
+~ a bit of a dot product in F_2^3
+olo dot(a tal, b tal) ru tal : nu.say(nu.bek(a, b)) % 2
+
+~ checks the whole construction on one graph; returns "" or what failed
+olo check(n tal, eu [tal], ev [tal], seed tal) ru ser
+    sil rng : Rng(s: seed)
+    ven m : eu.lar
+    ~ the edges at each vertex, in order
+    sil at [[tal]] : pila(n, [])
+    pas e ov 0 tai m
+        at[eu[e]].pon(e)
+        at[ev[e]].pon(e)
+    pas v ov 0 tai n
+        zo at[v].lar =/= 3 ka tem "not cubic"
+    ~ the cycle space: a spanning tree, and one loop for each edge off it
+    sil par : pila(n, -1)
+    sil pe : pila(n, -1)
+    sil seen : pila(n, nai)
+    sil order : [0]
+    seen[0] : ya
+    sil h : 0
+    lum h < order.lar
+        ven v : order[h]
+        h : h + 1
+        pas e ov at[v]
+            ven w : zo eu[e] = v ka ev[e] zal eu[e]
+            zo na seen[w]
+                seen[w] : ya
+                par[w] : v
+                pe[w] : e
+                order.pon(w)
+    zo order.lar < n ka tem "not connected"
+    sil depth : pila(n, 0)
+    pas i ov 1 tai order.lar
+        depth[order[i]] : depth[par[order[i]]] + 1
+    sil basis [zan] : []
+    pas e ov 0 tai m
+        zo pe[eu[e]] =/= e ek pe[ev[e]] =/= e
+            sil c zan : nu.sol(1 tu zan, e)
+            sil a : eu[e]
+            sil b : ev[e]
+            lum a =/= b
+                zo depth[a] >= depth[b]
+                    c : nu.bix(c, nu.sol(1 tu zan, pe[a]))
+                    a : par[a]
+                zal
+                    c : nu.bix(c, nu.sol(1 tu zan, pe[b]))
+                    b : par[b]
+            basis.pon(c)
+    ven all : nu.sol(1 tu zan, m) - 1
+    ~ 1. three random even subgraphs until together they cover every edge
+    sil c1 zan : 0
+    sil c2 zan : 0
+    sil c3 zan : 0
+    sil tries : 0
+    sil found : nai
+    lum na found ek tries < 200000
+        tries : tries + 1
+        sil r [zan] : [0, 0, 0]
+        pas k ov 0 tai 3
+            pas b ov basis
+                zo rng.nxt!(2) = 1 ka r[k] : nu.bix(r[k], b)
+        zo nu.bul(nu.bul(r[0], r[1]), r[2]) = all
+            c1 : r[0]
+            c2 : r[1]
+            c3 : r[2]
+            found : ya
+    zo na found ka tem "no 8-flow found"
+    sil phi : pila(m, 0)
+    pas e ov 0 tai m
+        phi[e] : nu.boy(nu.bek(nu.sag(c1, e), 1)) + 2 * nu.boy(nu.bek(nu.sag(c2, e), 1)) + 4 * nu.boy(nu.bek(nu.sag(c3, e), 1))
+    ~ the labels must add to zero at every vertex
+    pas v ov 0 tai n
+        zo nu.bix(nu.bix(phi[at[v][0]], phi[at[v][1]]), phi[at[v][2]]) =/= 0 ka tem "flow fails at a vertex"
+    ~ 2. the linear system: for each edge e = uv, with f another edge at u and g another at v,
+    ~    t(u) + t(v) + phi(f) + phi(g) must be 0 or phi(e): two equations w . x = 0 for the two
+    ~    w with w . phi(e) = 0 that make a basis of that plane. Unknown bit 3v + i is bit i of t(v).
+    sil rows [zan] : []
+    pas e ov 0 tai m
+        ven u : eu[e]
+        ven v : ev[e]
+        sil f : at[u][0]
+        zo f = e ka f : at[u][1]
+        sil g : at[v][0]
+        zo g = e ka g : at[v][1]
+        ven k0 : nu.bix(phi[f], phi[g])
+        sil ws [tal] : []
+        pas w ov 1 tai 8
+            zo dot(w, phi[e]) = 0 ek ws.lar < 2
+                zo ws.lar = 0 ul w =/= ws[0] ka ws.pon(w)
+        pas w ov ws
+            sil row zan : 0
+            pas i ov 0 tai 3
+                zo nu.bek(nu.sag(w, i), 1) = 1
+                    row : nu.bix(row, nu.sol(1 tu zan, 3 * u + i))
+                    row : nu.bix(row, nu.sol(1 tu zan, 3 * v + i))
+            zo dot(w, k0) = 1 ka row : nu.bix(row, nu.sol(1 tu zan, 3 * n))
+            rows.pon(row)
+    ~ Gaussian elimination over F_2
+    ven nv : 3 * n
+    sil pivrow : pila(nv, -1)
+    sil r : 0
+    pas col ov 0 tai nv
+        sil p : -1
+        pas i ov r tai rows.lar
+            zo p < 0 ek nu.bek(nu.sag(rows[i], col), 1) = 1 ka p : i
+        zo p >= 0
+            ven tmp : rows[p]
+            rows[p] : rows[r]
+            rows[r] : tmp
+            pas i ov 0 tai rows.lar
+                zo i =/= r ek nu.bek(nu.sag(rows[i], col), 1) = 1 ka rows[i] : nu.bix(rows[i], rows[r])
+            pivrow[col] : r
+            r : r + 1
+    pas i ov r tai rows.lar
+        zo rows[i] =/= 0 ka tem "the system has no solution"
+    sil t : pila(n, 0)
+    pas col ov 0 tai nv
+        zo pivrow[col] >= 0 ek nu.bek(nu.sag(rows[pivrow[col]], nv), 1) = 1
+            t[col / 3] : nu.bul(t[col / 3], nu.sol(1, col % 3))
+    ~ 3. each vertex proposes a pair of triples for each of its edges; both ends must agree
+    sil pa : pila(m, -1)
+    sil pb : pila(m, -1)
+    pas v ov 0 tai n
+        pas j ov 0 tai 3
+            ven e : at[v][j]
+            ven o1 : phi[at[v][(j + 1) % 3]]
+            ven o2 : phi[at[v][(j + 2) % 3]]
+            ven x : nu.mun(nu.bix(t[v], o1), nu.bix(t[v], o2))
+            ven y : nu.mak(nu.bix(t[v], o1), nu.bix(t[v], o2))
+            zo pa[e] < 0
+                pa[e] : x
+                pb[e] : y
+            zal zo pa[e] =/= x ul pb[e] =/= y
+                tem "the two ends of an edge propose different pairs"
+    ~ the 8 sets: each meets every vertex 0 or 2 times, and every edge lies in exactly two
+    sil uses : pila(m, 0)
+    pas s ov 0 tai 8
+        pas v ov 0 tai n
+            sil deg : 0
+            pas e ov at[v]
+                deg : deg + (pa[e] = s ul pb[e] = s)
+            zo deg =/= 0 ek deg =/= 2 ka tem "a set is not a union of loops"
+        pas e ov 0 tai m
+            uses[e] : uses[e] + (pa[e] = s ul pb[e] = s)
+    pas e ov 0 tai m
+        zo uses[e] =/= 2 ka tem "an edge is not used exactly twice"
+    tem ""
+
+sil rng : Rng(s: 20261228)
+sil ok : 0
+sil bad : 0
+~ the Petersen graph
+sil pu [tal] : []
+sil pv [tal] : []
+pas i ov 0 tai 5
+    pu.pon(i)
+    pv.pon((i + 1) % 5)
+    pu.pon(i)
+    pv.pon(i + 5)
+    pu.pon(i + 5)
+    pv.pon((i + 2) % 5 + 5)
+ven rp : check(10, pu, pv, rng.nxt!(2147483646) + 1)
+kan "Petersen graph: " + (zo rp = "" ka "a correct double cover" zal rp)
+zo rp = "" ka ok : ok + 1 zal bad : bad + 1
+~ flower snarks J5, J7 and J9: vertices a, b, c, d of each of k spokes
+pas k ov [5, 7, 9]
+    sil fu [tal] : []
+    sil fv [tal] : []
+    pas i ov 0 tai k
+        ven j : (i + 1) % k
+        fu.pon(4 * i)
+        fv.pon(4 * i + 1)
+        fu.pon(4 * i)
+        fv.pon(4 * i + 2)
+        fu.pon(4 * i)
+        fv.pon(4 * i + 3)
+        fu.pon(4 * i + 1)
+        fv.pon(4 * j + 1)
+        zo i < k - 1
+            fu.pon(4 * i + 2)
+            fv.pon(4 * j + 2)
+            fu.pon(4 * i + 3)
+            fv.pon(4 * j + 3)
+        zal
+            fu.pon(4 * i + 2)
+            fv.pon(4 * j + 3)
+            fu.pon(4 * i + 3)
+            fv.pon(4 * j + 2)
+    ven rf : check(4 * k, fu, fv, rng.nxt!(2147483646) + 1)
+    kan "flower snark J[k]: " + (zo rf = "" ka "a correct double cover" zal rf)
+    zo rf = "" ka ok : ok + 1 zal bad : bad + 1
+
+~ random cubic graphs: pair up 3n half-edges at random; keep simple, connected, bridgeless ones
+olo bridgeless(n tal, eu [tal], ev [tal]) ru vis
+    ~ an edge is a bridge exactly when removing it disconnects the graph
+    pas x ov 0 tai eu.lar
+        sil seen : pila(n, nai)
+        sil st : [0]
+        seen[0] : ya
+        sil cnt : 1
+        lum st.lar > 0
+            ven v : st.lez()
+            pas e ov 0 tai eu.lar
+                zo e =/= x ek (eu[e] = v ul ev[e] = v)
+                    ven w : zo eu[e] = v ka ev[e] zal eu[e]
+                    zo na seen[w]
+                        seen[w] : ya
+                        cnt : cnt + 1
+                        st.pon(w)
+        zo cnt < n ka tem nai
+    tem ya
+sil made : 0
+sil sizes : 0
+lum made < 300
+    ven n : 8 + 2 * rng.nxt!(12)
+    sil half [tal] : []
+    pas v ov 0 tai n
+        pas c ov 0 tai 3
+            half.pon(v)
+    pas i ov 0 tai half.lar
+        ven j : i + rng.nxt!(half.lar - i)
+        ven tmp : half[i]
+        half[i] : half[j]
+        half[j] : tmp
+    sil gu [tal] : []
+    sil gv [tal] : []
+    sil simple : ya
+    pas i ov 0 tai half.lar / 2
+        ven a : half[2 * i]
+        ven b : half[2 * i + 1]
+        zo a = b ka simple : nai
+        pas e ov 0 tai gu.lar
+            zo (gu[e] = a ek gv[e] = b) ul (gu[e] = b ek gv[e] = a) ka simple : nai
+        gu.pon(a)
+        gv.pon(b)
+    zo simple ek bridgeless(n, gu, gv)
+        made : made + 1
+        sizes : sizes + n
+        ven rr : check(n, gu, gv, rng.nxt!(2147483646) + 1)
+        zo rr = "" ka ok : ok + 1 zal bad : bad + 1
+        zo rr =/= "" ka kan "random graph [made]: " + rr
+kan "300 random bridgeless cubic graphs with 8 to 30 vertices (on average [sizes / 300]): checked"
+kan "in all: [ok] correct double covers, [bad] failures"

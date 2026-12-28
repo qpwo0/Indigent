@@ -1,0 +1,43 @@
+~ 10. The lonely runner: three runners for all speeds below 120, and why 1/(k + 1) is sharp.
+~ The distance from the still runner at time t is the distance of speed * t to the nearest
+~ whole lap, here worked out exactly in whole numbers.
+
+olo gcd(a tal, b tal) ru tal : nu.ort(a, b)
+
+~ (a) Three runners: speeds a and b with no common factor. At time m / N, N = a + b, both are
+~ equally far away; m is chosen so that the first is r / N away, r = floor(N / 2). Each must be
+~ at least 1/3 away.
+sil pairs : 0
+sil good : 0
+pas a ov 1 tai 120
+    pas b ov a + 1 tai 120
+        zo gcd(a, b) = 1
+            pairs : pairs + 1
+            ven n : a + b
+            ven r : n / 2
+            ~ find m with a m = r (mod n)
+            sil m : 0
+            lum (a * m) % n =/= r
+                m : m + 1
+            ven pa : (a * m) % n
+            ven pb : (b * m) % n
+            ven da : nu.mun(pa, n - pa)
+            ven db : nu.mun(pb, n - pb)
+            ~ both distances are da / n and db / n; each must be >= 1/3
+            zo da = db ek 3 * da >= n ka good : good + 1
+kan "(a) [good] of [pairs] pairs of speeds below 120 with no common factor: at time m/(a + b) both runners are equally far and at least 1/3 away"
+
+~ (b) With speeds 1..k, no time keeps everyone more than 1/(k + 1) away. The largest of the
+~ smallest distances is found exactly over all times with denominator up to 200, and the time
+~ 1/(k + 1) reaches 1/(k + 1).
+pas k ov 1 ta 8
+    sil best sef : 0
+    pas den ov 1 ta 200
+        pas num ov 0 tai den
+            sil worst : den
+            pas v ov 1 ta k
+                ven p : (v * num) % den
+                worst : nu.mun(worst, nu.mun(p, den - p))
+            ven d : nu.bol(worst, den)
+            zo d > best ka best : d
+    kan "(b) speeds 1..[k]: the best time keeps everyone [best] away; 1/(k + 1) = [nu.bol(1, k + 1)]: [best = nu.bol(1, k + 1)]"

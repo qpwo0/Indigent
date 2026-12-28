@@ -100,7 +100,27 @@ addF("tal constant used as text", s => { const c = s.consts.length; s.consts.pus
 addF("TOREAL on text", s => { const c = s.consts.length; s.consts.push("x"); pre(s, [1, c, 71, 3]); });
 addF("WIDEN on a dek", s => { const c = s.consts.length; s.consts.push(1.5); pre(s, [1, c, 72, 3]); });
 addF("dek where a tal must be", s => { const c = s.consts.length; s.consts.push(1.5); pre(s, [1, c, 2, 1, 14, 3]); });
+// exact numbers (seed format 6): forged constants, type confusion and size bombs
+const zbase = S.seedOf('ven a : 12345678901234567890 tu zan\nven b : 0.5 tu sef\nkan a\nkan b\nkan nu.pot(a, 2)\nkan b + b');
+const addZ = (name, fn) => { const s = clone(zbase); const r = fn(s); cases.push([name, r === undefined ? s : r]); };
+const zi = s => s.consts.findIndex(c => c && typeof c === "object" && "zan" in c);
+const qi = s => s.consts.findIndex(c => c && typeof c === "object" && "sef" in c);
+for (const [label, v] of [["zan constant with letters", { zan: "12a" }], ["zan constant with spaces", { zan: " 1" }], ["zan constant empty", { zan: "" }], ["zan constant with leading zeros", { zan: "007" }], ["zan constant as a number", { zan: 5 }], ["zan constant of 2 million digits", { zan: "9".repeat(2000000) }], ["zan constant with extra fields", { zan: "1", sef: "1/2" }], ["sef constant over 0", { sef: "1/0" }], ["sef constant with no slash", { sef: "12" }], ["sef constant with a negative bottom", { sef: "1/-2" }], ["sef constant with two slashes", { sef: "1/2/3" }], ["sef constant of a huge size", { sef: "1/" + "7".repeat(400000) }], ["sef constant as a number", { sef: 0.5 }]])
+  addZ(label, s => { const i = Math.max(zi(s), 0); s.consts.push(v); const j = s.consts.length - 1; for (const f of s.fns) for (let k = 0; k + 1 < f.code.length; k++) if (f.code[k] === 1 && f.code[k + 1] === i) { f.code[k + 1] = j; break; } });
+addZ("zan rep claimed as sef", s => { for (const t of s.types) if (t.k === "zan") t.k = "sef"; });
+addZ("sef rep claimed as zan", s => { for (const t of s.types) if (t.k === "sef") t.k = "zan"; });
+addZ("zan type claimed as tal", s => { for (const t of s.types) if (t.k === "zan") t.k = "int"; });
+addZ("sef type claimed as dek", s => { for (const t of s.types) if (t.k === "sef") t.k = "real"; });
+addZ("zan constant swapped for sef", s => { const i = zi(s), j = qi(s); if (i >= 0 && j >= 0) [s.consts[i], s.consts[j]] = [s.consts[j], s.consts[i]]; });
 const progs = [
+  ["zan doubling (size bomb)", 'sil z : 2 tu zan\nlum ya\n    z : z * z'],
+  ["zan power bomb", 'kan nu.pot(3 tu zan, 9223372036854775807)'],
+  ["zan shift bomb", 'kan nu.sol(1 tu zan, 9223372036854775807)'],
+  ["sef power bomb", 'kan nu.pot(nu.bol(2, 3), 2000000)'],
+  ["sef growing bottoms", 'sil q sef : 1\nsil k : 2\nlum ya\n    q : q + nu.bol(1, k)\n    k : k + 1'],
+  ["huge zan text", 'sil t : "9"\nlum t.lar < 2000000\n    t : t + t\nkan (t tu zan) % 7'],
+  ["slow zan products", 'sil z : nu.pot(7 tu zan, 300000)\nlum ya\n    z : (z * z) % nu.pot(10 tu zan, 300000)'],
+  ["tal shift past 63 bits", 'kan nu.sol(1, 64)'],
   ["value holding itself, printed", 'kel N\n    kids [N] : []\nsil n : N()\nn.kids.pon(n)\nn.kids[0].kids.pon(n)\nkan n'],
   ["text doubling (memory bomb)", 'sil s : "xxxxxxxx"\nlum ya\n    s : s + s'],
   ["list growth (memory bomb)", 'ven xs [tal] : []\nlum ya\n    xs.pon(1)'],
@@ -129,7 +149,7 @@ for (const [name, seed] of cases) {
 // random corruption of real seeds
 const N = +process.argv[2] || 0;
 if (N) {
-  const pool = ["t5", "t7", "t8"].flatMap(d => fs.readdirSync(path.join(__dirname, "..", d)).filter(f => f.endsWith(".ind")).map(f => { try { return S.seedOf(fs.readFileSync(path.join(__dirname, "..", d, f), "utf8")); } catch (e) { return null; } })).filter(Boolean);
+  const pool = ["t5", "t7", "t8", "t9"].flatMap(d => fs.readdirSync(path.join(__dirname, "..", d)).filter(f => f.endsWith(".ind")).map(f => { try { return S.seedOf(fs.readFileSync(path.join(__dirname, "..", d, f), "utf8")); } catch (e) { return null; } })).filter(Boolean);
   let rnd = 12345; const R = n => { rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd % n; };
   const tally = {}; const crashes = {};
   for (let i = 0; i < N; i++) {
@@ -141,8 +161,8 @@ if (N) {
       else if (pick === 1) f.params = f.params + R(3) - 1;
       else if (pick === 2 && f.ptypes.length) f.ptypes[R(f.ptypes.length)] = R(s.types.length + 2) - 1;
       else if (pick === 3) f.ret = R(s.types.length + 2) - 1;
-      else if (pick === 4 && s.types.length) { const t = s.types[R(s.types.length)]; if (t.k === "list") t.elem = R(s.types.length); else if (t.k === "map") t[R(2) ? "key" : "val"] = R(s.types.length); else if (t.k === "fn") { if (t.params.length && R(2)) t.params[R(t.params.length)] = R(s.types.length); else t.ret = R(s.types.length); } else if (t.k === "shape" && t.fields.length) t.fields[0][1] = R(s.types.length); else t.k = ["int", "real", "text", "bool", "list", "map", "fn"][R(7)]; }
-      else if (pick === 5 && s.consts.length) s.consts[R(s.consts.length)] = [1, "x", true, null, [], {}, { tal: "9223372036854775807" }, { tal: "x" }][R(8)];
+      else if (pick === 4 && s.types.length) { const t = s.types[R(s.types.length)]; if (t.k === "list") t.elem = R(s.types.length); else if (t.k === "map") t[R(2) ? "key" : "val"] = R(s.types.length); else if (t.k === "fn") { if (t.params.length && R(2)) t.params[R(t.params.length)] = R(s.types.length); else t.ret = R(s.types.length); } else if (t.k === "shape" && t.fields.length) t.fields[0][1] = R(s.types.length); else t.k = ["int", "real", "text", "bool", "list", "map", "fn", "zan", "sef"][R(9)]; }
+      else if (pick === 5 && s.consts.length) s.consts[R(s.consts.length)] = [1, "x", true, null, [], {}, { tal: "9223372036854775807" }, { tal: "x" }, { zan: "123456789012345678901234567890" }, { zan: "-0" }, { sef: "3/4" }, { sef: "4/6" }, { sef: "1/0" }][R(13)];
       else if (pick === 6) f.lines.pop();
       else s.fns.push(JSON.parse(JSON.stringify(f)));
     }

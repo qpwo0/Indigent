@@ -1,0 +1,112 @@
+~ 1. The Jacobian conjecture: the counterexample in dimension 3, checked exactly.
+
+~ The map, at a point given as exact fractions
+olo f1(x sef, y sef, z sef) ru sef
+    ven u : 1 + x * y
+    tem u * u * u * z + y * y * u * (4 + 3 * x * y)
+olo f2(x sef, y sef, z sef) ru sef
+    ven u : 1 + x * y
+    tem y + 3 * x * u * u * z + 3 * x * y * y * (4 + 3 * x * y)
+olo f3(x sef, y sef, z sef) ru sef : 2 * x - 3 * x * x * y - x * x * x * z
+
+~ Its 3 x 3 Jacobian determinant, from the partial derivatives worked out by hand
+olo det(x sef, y sef, z sef) ru sef
+    ven u : 1 + x * y
+    ven w : 4 + 3 * x * y
+    ven a1 : 3 * u * u * y * z + y * y * y * w + 3 * y * y * y * u
+    ven a2 : 3 * u * u * x * z + 2 * y * u * w + y * y * x * w + 3 * y * y * x * u
+    ven a3 : u * u * u
+    ven b1 : 3 * u * u * z + 6 * x * u * y * z + 3 * y * y * w + 9 * x * y * y * y
+    ven b2 : 1 + 6 * x * x * u * z + 6 * x * y * w + 9 * x * x * y * y
+    ven b3 : 3 * x * u * u
+    ven c1 : 2 - 6 * x * y - 3 * x * x * z
+    ven c2 : 0 - 3 * x * x
+    ven c3 : 0 - x * x * x
+    tem a1 * (b2 * c3 - b3 * c2) - a2 * (b1 * c3 - b3 * c1) + a3 * (b1 * c2 - b2 * c1)
+
+~ The map's own partial derivatives, exactly. In each variable f has degree at most 4, and the
+~ five-point stencil (8 (f(p+1) - f(p-1)) - (f(p+2) - f(p-2))) / 12 is exact for such polynomials.
+olo dd(i tal, j tal, x sef, y sef, z sef) ru sef
+    sil r : nu.bol(0, 1)
+    ven ks : [1, -1, 2, -2]
+    ven cs : [8, -8, -1, 1]
+    pas q ov 0 tai 4
+        ven h : nu.bol(ks[q], 1)
+        sil xs : x
+        sil ys : y
+        sil zs : z
+        zo j = 0 ka xs : x + h
+        zo j = 1 ka ys : y + h
+        zo j = 2 ka zs : z + h
+        sil v : nu.bol(0, 1)
+        zo i = 0 ka v : f1(xs, ys, zs)
+        zo i = 1 ka v : f2(xs, ys, zs)
+        zo i = 2 ka v : f3(xs, ys, zs)
+        r : r + cs[q] * v
+    tem r / 12
+
+~ (a) det = -2 everywhere. In x, y and z it has degree at most 9, 8 and 3, so a polynomial of
+~ that size that equals -2 at all points of a 10 x 10 x 4 grid is -2 everywhere.
+sil good : 0
+pas x ov 0 tai 10
+    pas y ov 0 tai 10
+        pas z ov 0 tai 4
+            good : good + (det(x, y, z) = -2)
+kan "(a) the determinant is -2 at [good] of 400 grid points, so it is -2 everywhere"
+
+~ (b) The three points the document names all land on (-1/4, 0, 0).
+ven px [sef] : [0, 1, -1]
+ven py [sef] : [0, -1.5, 1.5]
+ven pz [sef] : [-0.25, 6.5, 6.5]
+pas i ov 0 tai 3
+    kan "(b) f([px[i]], [py[i]], [pz[i]]) = ([f1(px[i], py[i], pz[i])], [f2(px[i], py[i], pz[i])], [f3(px[i], py[i], pz[i])])"
+
+~ (c) The hand-worked partial derivatives are checked against the map, and the determinant
+~ against -2, at 300 random points with fractional coordinates.
+sil seed : 20261228
+sil dets : 0
+pas k ov 0 tai 300
+    seed : seed * 48271 % 2147483647
+    ven x : nu.bol(seed % 41 - 20, seed / 41 % 13 + 1)
+    seed : seed * 48271 % 2147483647
+    ven y : nu.bol(seed % 41 - 20, seed / 41 % 13 + 1)
+    seed : seed * 48271 % 2147483647
+    ven z : nu.bol(seed % 41 - 20, seed / 41 % 13 + 1)
+    ~ the matrix from the map itself
+    sil m [sef] : []
+    pas i ov 0 tai 3
+        pas j ov 0 tai 3
+            m.pon(dd(i, j, x, y, z))
+    ven dm : m[0] * (m[4] * m[8] - m[5] * m[7]) - m[1] * (m[3] * m[8] - m[5] * m[6]) + m[2] * (m[3] * m[7] - m[4] * m[6])
+    dets : dets + (dm = -2) * (det(x, y, z) = -2)
+kan "(c) at [dets] of 300 random fractional points, the determinant of the map's own derivatives and the hand-worked one are both exactly -2"
+
+~ (d) Wang's identity for maps of degree at most 2: F(q) - F(p) = JF((p + q) / 2) (q - p).
+~ Checked on 200 random quadratic maps of three variables, at random fractional points.
+olo quad(c [sef], v [sef]) ru sef
+    ~ c holds 10 coefficients: 1, x, y, z, xx, xy, xz, yy, yz, zz
+    tem c[0] + c[1] * v[0] + c[2] * v[1] + c[3] * v[2] + c[4] * v[0] * v[0] + c[5] * v[0] * v[1] + c[6] * v[0] * v[2] + c[7] * v[1] * v[1] + c[8] * v[1] * v[2] + c[9] * v[2] * v[2]
+olo grad(c [sef], v [sef]) ru [sef]
+    tem [c[1] + 2 * c[4] * v[0] + c[5] * v[1] + c[6] * v[2], c[2] + c[5] * v[0] + 2 * c[7] * v[1] + c[8] * v[2], c[3] + c[6] * v[0] + c[8] * v[1] + 2 * c[9] * v[2]]
+sil holds : 0
+pas k ov 0 tai 200
+    sil p [sef] : []
+    sil q [sef] : []
+    pas i ov 0 tai 3
+        seed : seed * 48271 % 2147483647
+        p.pon(nu.bol(seed % 21 - 10, seed / 21 % 7 + 1))
+        seed : seed * 48271 % 2147483647
+        q.pon(nu.bol(seed % 21 - 10, seed / 21 % 7 + 1))
+    ven mid : [(p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2]
+    sil all : ya
+    pas comp ov 0 tai 3
+        sil c [sef] : []
+        pas i ov 0 tai 10
+            seed : seed * 48271 % 2147483647
+            c.pon(nu.bol(seed % 19 - 9, seed / 19 % 5 + 1))
+        ven g : grad(c, mid)
+        ven lhs : quad(c, q) - quad(c, p)
+        ven rhs : g[0] * (q[0] - p[0]) + g[1] * (q[1] - p[1]) + g[2] * (q[2] - p[2])
+        zo lhs =/= rhs ka all : nai
+    holds : holds + all
+kan "(d) Wang's midpoint identity holds exactly for [holds] of 200 random quadratic maps"

@@ -23,10 +23,10 @@ olo keyword(w ser) ru vis
         "ven", "sil", "olo", "ru", "tem", "nis", "tov", "ula", "zo", "ka", "zal", "lum" : tem ya
         "pas", "ov", "ta", "tai", "sal", "tiru", "kes", "vel", "mor", "kel", "mi", "kan" : tem ya
         "kana", "vok", "drun", "tu", "ek", "ul", "na", "ya", "nai", "tal", "dek", "vis", "ser" : tem ya
-        "mira" : tem ya
+        "mira", "zan", "sef" : tem ya
         zal : tem nai
 
-olo istype(w ser) ru vis : w = "tal" ul w = "dek" ul w = "vis" ul w = "ser"
+olo istype(w ser) ru vis : w = "tal" ul w = "dek" ul w = "vis" ul w = "ser" ul w = "zan" ul w = "sef"
 
 olo isnum(t tal) ru vis : t = 0 ul t = 1
 
@@ -1218,6 +1218,9 @@ olo haskes(nd Node) ru vis
     zo nd.k = "zo" ka tem haskes(nd.kids[1]) ul (nd.kids[2].k =/= "none" ek haskes(nd.kids[2]))
     tem nai
 
+~ a decimal number written out, with no unit
+olo declit(nd Node) ru vis : nd.k = "dek" ek nd.s =/= "" ek nd.kids.lar = 0
+
 olo samets(a [tal], b [tal]) ru vis
     zo a.lar =/= b.lar ka tem nai
     pas i, x ov a
@@ -1288,22 +1291,22 @@ olo litkind(nd Node) ru tal
 
 kel Gen
     src ser
-    ~ the seed's type table: 0 tal, 1 dek, 2 vis, 3 ser, 4 nothing, then lists and kels
-    tk [ser] : ["int", "real", "bool", "text", "nothing"]
-    tel [tal] : [-1, -1, -1, -1, -1]
-    tsh [tal] : [-1, -1, -1, -1, -1]
+    ~ the seed's type table: 0 tal, 1 dek, 2 vis, 3 ser, 4 nothing, 5 zan, 6 sef, then lists and kels
+    tk [ser] : ["int", "real", "bool", "text", "nothing", "zan", "sef"]
+    tel [tal] : [-1, -1, -1, -1, -1, -1, -1]
+    tsh [tal] : [-1, -1, -1, -1, -1, -1, -1]
     ~ a kor type's key type (tel is its value type); a function type's parameter types (tel is its result)
-    tky [tal] : [-1, -1, -1, -1, -1]
-    tfp [[tal]] : [[], [], [], [], []]
-    tkey [ser] : ["tal", "dek", "vis", "ser", "nothing"]
+    tky [tal] : [-1, -1, -1, -1, -1, -1, -1]
+    tfp [[tal]] : [[], [], [], [], [], [], []]
+    tkey [ser] : ["tal", "dek", "vis", "ser", "nothing", "zan", "sef"]
     ~ numbers can carry a unit (tun) and a range (trg: tlo ta thi, tai when thx, sal tst)
-    tun [ser] : ["", "", "", "", ""]
-    trg [vis] : [nai, nai, nai, nai, nai]
-    tlo [dek] : [0.0, 0.0, 0.0, 0.0, 0.0]
-    thi [dek] : [0.0, 0.0, 0.0, 0.0, 0.0]
-    thx [vis] : [nai, nai, nai, nai, nai]
-    tst [dek] : [0.0, 0.0, 0.0, 0.0, 0.0]
-    tid [ser] : ["tal", "dek", "vis", "ser", "nothing"]
+    tun [ser] : ["", "", "", "", "", "", ""]
+    trg [vis] : [nai, nai, nai, nai, nai, nai, nai]
+    tlo [dek] : [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    thi [dek] : [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    thx [vis] : [nai, nai, nai, nai, nai, nai, nai]
+    tst [dek] : [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0]
+    tid [ser] : ["tal", "dek", "vis", "ser", "nothing", "zan", "sef"]
     ~ declared units: what each is in base units, and its size
     uname [ser] : []
     ubase [ser] : []
@@ -1412,7 +1415,7 @@ kel Gen
     depth tal : 0
     ~ instruction and built-in numbering of the Indigent VM
     opn [ser] : ["HALT", "CONST", "INT", "POP", "DUP", "DUP2", "LOAD", "STORE", "GETF", "SETF", "GETI", "SETI", "LEN", "SLICE", "ADDI", "SUBI", "MULI", "DIVI", "MODI", "NEGI", "ADDR", "SUBR", "MULR", "DIVR", "MODR", "NEGR", "CONCAT", "LT", "LE", "GT", "GE", "EQ", "NE", "EQD", "NED", "NOT", "JMP", "JF", "JT", "JFK", "JTK", "CALL", "RET", "RETV", "CALLB", "STR", "STRN", "LIST", "MAKE", "COPY", "SETALL", "FILL", "SAY", "WRITE", "TOINT", "PARSEI", "PARSER", "FAIL", "STEPCHK", "RANGETEST", "KNEW", "KGET", "KSET", "KHAS", "KDEL", "KKEYS", "KVALS", "KGETOR", "KCLEAR", "CLOS", "CALLV", "TOREAL", "WIDEN"]
-    bin [ser] : ["io.input", "math.sqrt", "math.floor", "math.ceil", "math.round", "math.pow", "math.absi", "math.absr", "math.maxi", "math.mini", "math.maxr", "math.minr", "s.upper", "s.lower", "s.trim", "s.has", "s.starts", "s.ends", "s.find", "s.replace", "s.repeat", "s.split", "l.has", "l.find", "l.join", "l.add", "l.insert", "l.remove", "l.pop", "l.clear", "l.reversed", "l.sorted", "l.sumi", "l.sumr", "l.min", "l.max"]
+    bin [ser] : ["io.input", "math.sqrt", "math.floor", "math.ceil", "math.round", "math.pow", "math.absi", "math.absr", "math.maxi", "math.mini", "math.maxr", "math.minr", "s.upper", "s.lower", "s.trim", "s.has", "s.starts", "s.ends", "s.find", "s.replace", "s.repeat", "s.split", "l.has", "l.find", "l.join", "l.add", "l.insert", "l.remove", "l.pop", "l.clear", "l.reversed", "l.sorted", "l.sumi", "l.sumr", "l.min", "l.max", "z.of", "z.toi", "z.add", "z.sub", "z.mul", "z.div", "z.mod", "z.neg", "z.cmp", "z.pow", "z.gcd", "z.isqrt", "z.abs", "z.tor", "z.ofr", "z.parse", "q.ofz", "q.make", "q.add", "q.sub", "q.mul", "q.div", "q.neg", "q.cmp", "q.pow", "q.abs", "q.floor", "q.trunc", "q.num", "q.den", "q.tor", "q.ofr", "q.parse", "b.and", "b.or", "b.xor", "b.not", "b.shl", "b.shr", "b.count", "b.len", "zb.and", "zb.or", "zb.xor", "zb.not", "zb.shl", "zb.shr", "zb.count", "zb.len", "math.log", "math.exp", "math.sin", "math.cos", "math.tan", "math.atan", "math.atan2", "l.sumz", "l.sumq"]
 
     ~ ---- writing instructions
     olo em!(nm ser) ru tal
@@ -1453,27 +1456,266 @@ kel Gen
         cv.pon(js)
         tem ck.lar - 1
     olo ktext!(s ser) ru tal : kk!("s" + s, jq(s))
+    olo kzan!(ds ser) ru tal : kk!("z" + ds, "{\"zan\":\"" + ds + "\"}")
+    ~ the exact fraction a decimal written out stands for
+    olo ksefof!(t ser) ru tal
+        ven dot : t.ken(".")
+        sil ns : zo dot >= 0 ka t[0 tai dot] + t[dot + 1 tai t.lar] zal t
+        ven ds : zo dot >= 0 ka "1" + "0".ripa(t.lar - dot - 1) zal "1"
+        lum ns.lar > 1 ek ns[0] = "0"
+            ns : ns[1 tai ns.lar]
+        tem ksef!(ns, ds)
+    olo ksef!(ns ser, ds ser) ru tal : kk!("q" + ns + "/" + ds, "{\"sef\":\"" + ns + "/" + ds + "\"}")
+    olo xcall!(nm ser, n tal)
+        em3!("CALLB", bin.ken(nm), n, -1)
+
+    ~ the value on the stack, a tal, ya or nai, or a zan, as the exact kind to (zan or sef)
+    olo widenx!(t tal, to tal)
+        zo t = to ka tem
+        zo t = 2 ka booltoint!()
+        zo t = 2 ul isi(t) ka xcall!("z.of", 1)
+        zo isq(to) ka xcall!("q.ofz", 1)
+
+    ~ a number written out, made exact from its digits: 0.1 as a sef is exactly 1/10
+    olo exactlit!(nd Node, to tal) ru vis
+        zo na isx(to) ka tem nai
+        sil lit : nd
+        sil neg : nai
+        zo nd.k = "un" ek nd.s = "-" ek nd.kids.lar = 1
+            lit : nd.kids[0]
+            neg : ya
+        zo (lit.k =/= "int" ek lit.k =/= "dek") ul lit.s = "" ul lit.kids.lar > 0 ka tem nai
+        zo isz(to) ek lit.k = "dek" ka tem nai
+        ven dot : lit.s.ken(".")
+        sil ns : zo dot >= 0 ka lit.s[0 tai dot] + lit.s[dot + 1 tai lit.s.lar] zal lit.s
+        ven ds : zo dot >= 0 ka "1" + "0".ripa(lit.s.lar - dot - 1) zal "1"
+        lum ns.lar > 1 ek ns[0] = "0"
+            ns : ns[1 tai ns.lar]
+        zo neg ek ns =/= "0" ka ns : "-" + ns
+        ln : nd.line
+        zo isz(to)
+            em1!("CONST", kzan!(ns))
+        zal
+            em1!("CONST", ksef!(ns, ds))
+        ik : nai
+        tem ya
+
+    ~ + - * / % and comparisons on zan and sef. A dek never joins in by itself: it isn't exact.
+    olo exactop!(nd Node, op ser, lt tal, rt tal) ru tal
+        zo isr(lt) ul isr(rt) ka drun mis(nd.line, nd.col, "'" + op + "' won't mix " + tkey[lt] + " and " + tkey[rt] + " by itself, because a dek isn't exact — write tu sef to use the dek's exact value, or tu dek to leave exact numbers behind")
+        zo na (isx(lt) ul plainwhole(lt)) ul na (isx(rt) ul plainwhole(rt)) ka drun mis(nd.line, nd.col, "'" + op + "' doesn't work on " + tkey[lt] + " and " + tkey[rt])
+        ven to : zo isq(lt) ul isq(rt) ka 6 zal 5
+        ln : nd.line
+        widenx!(rt, to)
+        zo lt =/= to
+            ven tmp : newslot!("_rhs")
+            em1!("STORE", tmp)
+            widenx!(lt, to)
+            em1!("LOAD", tmp)
+        ik : nai
+        ven p : zo to = 6 ka "q." zal "z."
+        zo op = "+"
+            xcall!(p + "add", 2)
+        zal zo op = "-"
+            xcall!(p + "sub", 2)
+        zal zo op = "*"
+            xcall!(p + "mul", 2)
+        zal zo op = "/"
+            xcall!(p + "div", 2)
+        zal zo op = "%"
+            zo to = 6 ka drun mis(nd.line, nd.col, "'%' works on whole numbers; a sef divides exactly with /")
+            xcall!("z.mod", 2)
+        zal
+            ven cop : mor op
+                "<" : "LT"
+                ">" : "GT"
+                "<=" : "LE"
+                ">=" : "GE"
+                "=" : "EQ"
+                "=/=" : "NE"
+                zal : ""
+            zo cop = "" ka drun mis(nd.line, nd.col, "'" + op + "' doesn't work on " + tkey[lt] + " and " + tkey[rt])
+            xcall!(p + "cmp", 2)
+            em1!("INT", 0)
+            em!(cop)
+            tem 2
+        tem to
+
+    ~ tu between exact numbers and the rest
+    olo xconv!(fr tal, to tal, nd Node) ru tal
+        ik : nai
+        zo fr = to ka tem to
+        zo isx(to) ek (plainwhole(fr) ul (isz(fr) ek isq(to)))
+            widenx!(fr, to)
+            tem to
+        zo fr = 3 ek isx(to)
+            xcall!(zo isz(to) ka "z.parse" zal "q.parse", 1)
+            tem to
+        zo isr(fr) ek tun[fr] = "" ek isx(to)
+            xcall!(zo isz(to) ka "z.ofr" zal "q.ofr", 1)
+            tem to
+        zo isq(fr) ek isz(to)
+            xcall!("q.trunc", 1)
+            tem to
+        zo isx(fr) ek isi(to) ek tun[to] = ""
+            zo isq(fr) ka xcall!("q.trunc", 1)
+            xcall!("z.toi", 1)
+            zo to =/= 0 ka fit!(0, to, nd, ya, "the converted value")
+            tem to
+        zo isx(fr) ek isr(to) ek tun[to] = ""
+            xcall!(zo isz(fr) ka "z.tor" zal "q.tor", 1)
+            zo to =/= 1 ka fit!(1, to, nd, ya, "the converted value")
+            tem to
+        zo isx(fr) ek to = 2
+            truth!(fr)
+            tem 2
+        drun mis(nd.line, nd.col, "can't convert " + tkey[fr] + " to " + tkey[to])
+
+    ~ nu's exact, bit and elementary functions; -1 when nm is none of them
+    olo xnu!(nd Node, nm ser, args [Node]) ru tal
+        ven two : ["bol", "ort", "bek", "bul", "bix", "sol", "sag", "ata2"].kon(nm)
+        ven elem : ["lun", "ekp", "sen", "kos", "tan", "ata", "ata2"].kon(nm)
+        ven bits : ["bek", "bul", "bix", "bot", "sol", "sag", "say", "boy"].kon(nm)
+        ven exact : ["bol", "ort", "kok", "pay", "nim"].kon(nm)
+        zo na elem ek na bits ek na exact ka tem -1
+        ven need : zo two ka 2 zal 1
+        zo args.lar =/= need ka drun mis(nd.line, nd.col, "nu." + nm + " takes " + (need tu ser) + " value" + (zo need = 1 ka "" zal "s"))
+        zo elem
+            pas a ov args
+                ven t : ex!(a, -1)
+                zo na isn(t) ul tun[t] =/= "" ka drun mis(a.line, a.col, "nu." + nm + " needs a tal or dek with no unit, not " + tkey[t])
+            ln : nd.line
+            ven en : mor nm
+                "lun" : "math.log"
+                "ekp" : "math.exp"
+                "sen" : "math.sin"
+                "kos" : "math.cos"
+                "tan" : "math.tan"
+                "ata" : "math.atan"
+                zal : "math.atan2"
+            xcall!(en, need)
+            tem 1
+        zo nm = "pay" ul nm = "nim"
+            ven t1 : ex!(args[0], -1)
+            zo na isq(t1) ka drun mis(args[0].line, args[0].col, "nu." + nm + " takes a sef, not " + tkey[t1])
+            ln : nd.line
+            xcall!(zo nm = "pay" ka "q.num" zal "q.den", 1)
+            tem 5
+        zo nm = "bol"
+            pas b ov args
+                ven t2 : ex!(b, -1)
+                zo na (isz(t2) ul plainwhole(t2)) ka drun mis(b.line, b.col, "nu.bol takes whole numbers, not " + tkey[t2])
+                ln : nd.line
+                widenx!(t2, 5)
+            xcall!("q.make", 2)
+            tem 6
+        ~ ort, kok and the bit functions: on a tal they give a tal, on a zan a zan
+        sil anyz : nai
+        ven ts [tal] : []
+        pas c ov args
+            ven t3 : ex!(c, -1)
+            zo na (isz(t3) ul plainwhole(t3)) ka drun mis(c.line, c.col, "nu." + nm + " takes whole numbers (tal or zan), not " + tkey[t3])
+            zo t3 = 2 ka booltoint!()
+            ts.pon(zo t3 = 2 ka 0 zal t3)
+            zo isz(t3) ka anyz : ya
+        ln : nd.line
+        ven shift : nm = "sol" ul nm = "sag"
+        zo shift ek isz(ts[1]) ka drun mis(args[1].line, args[1].col, "nu." + nm + " shifts by a tal, not a zan")
+        ven asz : nm = "ort" ul nm = "kok" ul anyz
+        zo asz
+            zo need = 2 ek na shift ek na isz(ts[1]) ka xcall!("z.of", 1)
+            zo na isz(ts[0])
+                zo need = 2
+                    ven tmp : newslot!("_rhs")
+                    em1!("STORE", tmp)
+                    xcall!("z.of", 1)
+                    em1!("LOAD", tmp)
+                zal
+                    xcall!("z.of", 1)
+        zo nm = "ort" ul nm = "kok"
+            xcall!(zo nm = "ort" ka "z.gcd" zal "z.isqrt", need)
+            zo anyz ka tem 5
+            xcall!("z.toi", 1)
+            tem 0
+        ven bn : mor nm
+            "bek" : "and"
+            "bul" : "or"
+            "bix" : "xor"
+            "bot" : "not"
+            "sol" : "shl"
+            "sag" : "shr"
+            "say" : "count"
+            zal : "len"
+        xcall!((zo anyz ka "zb." zal "b.") + bn, need)
+        zo anyz ek nm =/= "say" ek nm =/= "boy" ka tem 5
+        tem 0
+
+    ~ nu.ab, baj, sub, pot, mak and mun on a zan or sef
+    olo xover!(nd Node, m ser, ts [tal], args [Node]) ru tal
+        ln : nd.line
+        ven t0 : ts[0]
+        zo m = "abs"
+            xcall!(zo isz(t0) ka "z.abs" zal "q.abs", 1)
+            tem t0
+        zo m = "floor" ul m = "ceil"
+            zo isz(t0) ka tem t0
+            zo m = "floor"
+                xcall!("q.floor", 1)
+            zal
+                xcall!("q.neg", 1)
+                xcall!("q.floor", 1)
+                xcall!("z.neg", 1)
+            tem 5
+        zo m = "pow"
+            zo na isx(t0) ul na isi(ts[1]) ul tun[ts[1]] =/= "" ka drun mis(nd.line, nd.col, "an exact number is raised to a tal power, like nu.pot(x, 3)")
+            xcall!(zo isz(t0) ka "z.pow" zal "q.pow", 2)
+            tem t0
+        zo m = "max" ul m = "min"
+            zo na (isx(ts[0]) ul plainwhole(ts[0])) ul na (isx(ts[1]) ul plainwhole(ts[1])) ka drun mis(nd.line, nd.col, "nu." + (zo m = "max" ka "mak" zal "mun") + " won't mix " + tkey[ts[0]] + " and " + tkey[ts[1]] + " by itself")
+            ven to : zo isq(ts[0]) ul isq(ts[1]) ka 6 zal 5
+            widenx!(ts[1], to)
+            ven sb : newslot!("_two")
+            em1!("STORE", sb)
+            widenx!(ts[0], to)
+            ven sa : newslot!("_one")
+            em1!("STORE", sa)
+            em1!("LOAD", sa)
+            em1!("LOAD", sb)
+            xcall!(zo to = 6 ka "q.cmp" zal "z.cmp", 2)
+            em1!("INT", 0)
+            em!(zo m = "max" ka "GE" zal "LE")
+            ven j : em1!("JF", 0)
+            em1!("LOAD", sa)
+            ven e : em1!("JMP", 0)
+            patch!(j)
+            em1!("LOAD", sb)
+            patch!(e)
+            tem to
+        drun mis(nd.line, nd.col, "this nu function takes a tal or dek; convert an exact number with tu dek first")
     olo knum!(x dek) ru tal : kk!("n" + (x tu ser), jsonnum(x tu ser))
     ~ a tal too big for an instruction is kept as its exact digits
     olo ktal!(ds ser) ru tal : kk!("t" + ds, "{\"tal\":\"" + ds + "\"}")
 
     ~ a whole number written out: up to 64 bits, exact
-    olo wholelit!(nd Node, ds0 ser)
+    olo wholelit!(nd Node, ds0 ser) ru tal
         zo ds0 = ""
             em1!("INT", nd.n tu tal)
-            tem
+            tem 0
         ven neg : ds0[0] = "-"
         sil ds : zo neg ka ds0[1 tai ds0.lar] zal ds0
         lum ds.lar > 1 ek ds[0] = "0"
             ds : ds[1 tai ds.lar]
         ven top : zo neg ka "9223372036854775808" zal "9223372036854775807"
         zo ds.lar > 19 ul (ds.lar = 19 ek ds > top)
-            drun mis(nd.line, nd.col, "this number is too big for a tal, which holds -9223372036854775808 to 9223372036854775807 — use dek for bigger numbers")
+            ~ too big for a tal: it is a zan, exactly
+            em1!("CONST", kzan!(zo neg ka "-" + ds zal ds))
+            tem 5
         ven small : zo neg ka "2147483648" zal "2147483647"
         zo ds.lar < 10 ul (ds.lar = 10 ek ds <= small)
             em1!("INT", zo neg ka 0 - (ds tu tal) zal ds tu tal)
         zal
             em1!("CONST", ktal!(zo neg ka "-" + ds zal ds))
+        tem 0
     olo kbool!(b vis) ru tal : kk!(zo b ka "bt" zal "bf", zo b ka "true" zal "false")
 
     ~ ---- types
@@ -1547,6 +1789,12 @@ kel Gen
         tem xs.jun(",")
 
     olo isi(t tal) ru vis : tk[t] = "int"
+    ~ the exact numbers: zan (whole, any size) and sef (fractions)
+    olo isz(t tal) ru vis : tk[t] = "zan"
+    olo isq(t tal) ru vis : tk[t] = "sef"
+    olo isx(t tal) ru vis : tk[t] = "zan" ul tk[t] = "sef"
+    ~ a whole number with no unit, or ya or nai: these become exact by themselves
+    olo plainwhole(t tal) ru vis : t = 2 ul (isi(t) ek tun[t] = "")
     olo isr(t tal) ru vis : tk[t] = "real"
     olo isn(t tal) ru vis : tk[t] = "int" ul tk[t] = "real"
     olo withu!(rl vis, un ser) ru tal : tnum!(rl, un, nai, 0.0, 0.0, nai, 0.0)
@@ -1730,7 +1978,7 @@ kel Gen
         zo nd.s = "[[]]" ka tem tlist!(rtype!(nd.kids[0]))
         zo nd.s = "->"
             ven kt : rtype!(nd.kids[0])
-            zo kt =/= 0 ek kt =/= 2 ek kt =/= 3 ka drun mis(nd.line, nd.col, "a kor's keys must be tal, vis or ser, not " + tkey[kt])
+            zo kt =/= 0 ek kt =/= 2 ek kt =/= 3 ek kt =/= 5 ka drun mis(nd.line, nd.col, "a kor's keys must be tal, vis, ser or zan, not " + tkey[kt])
             tem tmap!(kt, rtype!(nd.kids[1]))
         zo nd.s = "olo"
             ven frt : zo nd.kids[0].k = "none" ka 4 zal rtype!(nd.kids[0])
@@ -1738,6 +1986,9 @@ kel Gen
             pas fi, pt ov nd.kids
                 zo fi > 0 ka fps.pon(rtype!(pt))
             tem tfn!(fps, frt)
+        zo nd.s = "zan" ul nd.s = "sef"
+            zo nd.kids.lar > 0 ek (nd.kids[0].k =/= "none" ul nd.kids[1].k =/= "none") ka drun mis(nd.line, nd.col, "a " + nd.s + " is exact and has no unit or range")
+            tem zo nd.s = "zan" ka 5 zal 6
         ven pi : ["tal", "dek", "vis", "ser"].ken(nd.s)
         zo pi >= 0 ek nd.kids.lar = 0 ka tem pi
         zo pi >= 0
@@ -1778,11 +2029,20 @@ kel Gen
     olo conv!(nd Node, to tal) ru tal
         ven what : ctx
         ctx : ""
+        zo isx(to) ek exactlit!(nd, to) ka tem to
         ven t : ex!(nd, to)
         tem conv2!(t, to, nd, what)
 
     olo conv2!(t tal, to tal, nd Node, what ser) ru tal
         zo t = to ka tem t
+        ~ a whole number, ya or nai becomes a zan or sef by itself; a dek never does
+        zo isx(to) ek (plainwhole(t) ul (isz(t) ek isq(to)))
+            widenx!(t, to)
+            ik : nai
+            tem to
+        zo isx(t) ek to = 2
+            truth!(t)
+            tem 2
         ~ C's rules: ya and nai are 1 and 0 as numbers, and a number is nai only when it is 0
         zo t = 2 ek isn(to)
             booltoint!()
@@ -1911,6 +2171,12 @@ kel Gen
 
     ~ a number used as ya or nai: anything but 0 is ya
     olo truth!(t tal) ru tal
+        zo isx(t)
+            em1!("CONST", zo isz(t) ka kzan!("0") zal ksef!("0", "1"))
+            xcall!(zo isz(t) ka "z.cmp" zal "q.cmp", 2)
+            em1!("INT", 0)
+            em!("NE")
+            tem 2
         zo na isn(t) ka tem t
         zo isi(t)
             em1!("INT", 0)
@@ -1949,6 +2215,10 @@ kel Gen
             em1!("CONST", kbool!(nai))
         zal zo t = 3
             em1!("CONST", ktext!(""))
+        zal zo isz(t)
+            em1!("CONST", kzan!("0"))
+        zal zo isq(t)
+            em1!("CONST", ksef!("0", "1"))
         zal zo tk[t] = "list"
             em2!("LIST", 0, t)
         zal zo tk[t] = "map"
@@ -2426,7 +2696,9 @@ kel Gen
         ven k : nd.k
         zo k = "int"
             ln : nd.line
-            wholelit!(nd, nd.s)
+            zo wholelit!(nd, nd.s) = 5
+                zo nd.kids.lar > 0 ka drun mis(nd.line, nd.col, "a zan is exact and has no unit")
+                tem 5
             setiv!(nd.n, nd.n)
             zo nd.kids.lar > 0 ka tem withu!(nai, ures(nd.kids[0]))
             tem 0
@@ -2489,7 +2761,7 @@ kel Gen
             ~ -9223372036854775808 is written as one number, so the smallest tal can be written at all
             zo nd.s = "-" ek nd.kids[0].k = "int" ek nd.kids[0].s =/= "" ek nd.kids[0].kids.lar = 0
                 ln : nd.line
-                wholelit!(nd.kids[0], "-" + nd.kids[0].s)
+                zo wholelit!(nd.kids[0], "-" + nd.kids[0].s) = 5 ka tem 5
                 setiv!(0.0 - nd.kids[0].n, 0.0 - nd.kids[0].n)
                 tem 0
         zo k = "un"
@@ -2502,10 +2774,16 @@ kel Gen
                 zo truth!(t2) =/= 2 ka drun mis(nd.line, nd.col, "na needs ya or nai, or a number, not " + tkey[t2])
                 em!("NOT")
                 tem 2
+            zo isx(t2)
+                xcall!(zo isz(t2) ka "z.neg" zal "q.neg", 1)
+                tem t2
             zo na isn(t2) ka drun mis(nd.line, nd.col, "- needs a number, not " + tkey[t2])
             em!(zo isi(t2) ka "NEGI" zal "NEGR")
             zo nk ka setiv!(0.0 - nh, 0.0 - nl)
             tem strip!(t2)
+        zo k = "tu" ek exactlit!(nd.kids[0], rtype!(nd.kids[1]))
+            ~ 0.1 tu sef is exactly 1/10, as written
+            tem rtype!(nd.kids[1])
         zo k = "tu"
             ven fr : ex!(nd.kids[0], -1)
             ven fk : ik
@@ -2516,6 +2794,7 @@ kel Gen
             zo to = 3 ek fr =/= 4
                 zo fr =/= 3 ka em1!("STR", fr)
                 tem 3
+            zo isx(fr) ul isx(to) ka tem xconv!(fr, to, nd)
             zo (isn(fr) ul fr = 3) ek isn(to)
                 zo fr = 3
                     em!(zo isi(to) ka "PARSEI" zal "PARSER")
@@ -2628,11 +2907,20 @@ kel Gen
             zo lt =/= 2 ul rt =/= 2 ka drun mis(nd.line, nd.col, "'" + op + "' doesn't work on " + tkey[lt] + " and " + tkey[rt])
             patch!(j)
             tem 2
+        ven c0 : code.lar
         sil lt2 : ex!(nd.kids[0], -1)
         sil lk : ik
         sil ll : il
         sil lh : ih
+        ven c1 : code.lar
         sil rt2 : ex!(nd.kids[1], zo tk[lt2] = "list" ka lt2 zal -1)
+        ~ a decimal written out beside an exact number is taken exactly: x * 1.24 is x * 124/100
+        zo isx(lt2) ek isr(rt2) ek declit(nd.kids[1]) ek code.lar = c1 + 2
+            code[c1 + 1] : ksefof!(nd.kids[1].s)
+            rt2 : 6
+        zo isx(rt2) ek isr(lt2) ek declit(nd.kids[0]) ek c1 = c0 + 2
+            code[c0 + 1] : ksefof!(nd.kids[0].s)
+            lt2 : 6
         sil rk : ik
         sil rl : il
         sil rh : ih
@@ -2670,6 +2958,7 @@ kel Gen
             zo rt2 =/= 3 ka em1!("STR", rt2)
             em!("CONCAT")
             tem 3
+        zo isx(lt2) ul isx(rt2) ka tem exactop!(nd, op, lt2, rt2)
         zo op = "+" ul op = "-" ul op = "*" ul op = "/" ul op = "%"
             zo na isn(lt2) ul na isn(rt2)
                 zo op = "+" ek tk[lt2] = "list" ka drun mis(nd.line, nd.col, "to add to a list, call .pon(x)")
@@ -2928,6 +3217,8 @@ kel Gen
         ven on : cal.kids[0]
         ven nm : cal.s
         zo on.k = "name" ek on.s = "nu" ek vfind("nu") < 0
+            ven xr : xnu!(nd, nm, args)
+            zo xr >= 0 ka tem xr
             ven m : mathfn(nm)
             zo m = "" ka drun mis(cal.line, cal.col, "nu has no function '" + nm + "'")
             ven need : zo m = "max" ul m = "min" ul m = "pow" ka 2 zal 1
@@ -2936,10 +3227,11 @@ kel Gen
             ven zs [vis] : []
             pas a ov args
                 ven t : ex!(a, -1)
-                zo na isn(t) ka drun mis(a.line, a.col, "nu." + nm + " needs a number, not " + tkey[t])
+                zo na isn(t) ek na isx(t) ka drun mis(a.line, a.col, "nu." + nm + " needs a number, not " + tkey[t])
                 zs.pon(ik ek il = 0.0 ek ih = 0.0 ek tun[t] = "")
                 ts.pon(t)
-                zo ts.lar = 2 ek (m = "max" ul m = "min") ka addunit!(ts[0], ts[1], zs[0], zs[1], nd, isi(ts[0]) ek isi(ts[1]), "nu." + nm)
+                zo ts.lar = 2 ek (m = "max" ul m = "min") ek na isx(ts[0]) ek na isx(ts[1]) ka addunit!(ts[0], ts[1], zs[0], zs[1], nd, isi(ts[0]) ek isi(ts[1]), "nu." + nm)
+            zo isx(ts[0]) ul (ts.lar = 2 ek isx(ts[1])) ka tem xover!(nd, m, ts, args)
             ven u0 : tun[ts[0]]
             sil rtt : withu!(ya, u0)
             sil bname : "math." + m
@@ -3008,9 +3300,11 @@ kel Gen
             zo lm = "clear" ka tem bcall!(nd, nm, "l.clear", [], 4, el, -1)
             zo lm = "reversed" ka tem bcall!(nd, nm, "l.reversed", [], ot, el, -1)
             zo lm = "sorted"
-                zo na (isn(el) ul el = 3) ka drun mis(cal.line, cal.col, "." + nm + "() works on lists of tal, dek or ser, not " + tkey[ot])
+                zo na (isn(el) ul el = 3 ul isx(el)) ka drun mis(cal.line, cal.col, "." + nm + "() works on lists of tal, dek, zan, sef or ser, not " + tkey[ot])
                 tem bcall!(nd, nm, "l.sorted", [], ot, el, -1)
-            zo na isn(el) ka drun mis(cal.line, cal.col, "." + nm + "() works on lists of tal or dek, not " + tkey[ot])
+            zo na isn(el) ek na isx(el) ka drun mis(cal.line, cal.col, "." + nm + "() works on lists of numbers, not " + tkey[ot])
+            zo lm = "sum" ek isz(el) ka tem bcall!(nd, nm, "l.sumz", [], el, el, -1)
+            zo lm = "sum" ek isq(el) ka tem bcall!(nd, nm, "l.sumq", [], el, el, -1)
             zo lm = "sum" ka tem bcall!(nd, nm, zo isi(el) ka "l.sumi" zal "l.sumr", [], loose, el, -1)
             tem bcall!(nd, nm, "l." + lm, [], el, el, -1)
         sil hint : ""
@@ -3099,7 +3393,7 @@ kel Gen
                 vt2 : b
             zal
                 vt2 : unify!(vt2, b, nd.kids[2 * i + 1], "a kor's values")
-        zo kt =/= 0 ek kt =/= 2 ek kt =/= 3 ka drun mis(nd.line, nd.col, "a kor's keys must be tal, vis or ser, not " + tkey[kt])
+        zo kt =/= 0 ek kt =/= 2 ek kt =/= 3 ek kt =/= 5 ka drun mis(nd.line, nd.col, "a kor's keys must be tal, vis, ser or zan, not " + tkey[kt])
         zo vt2 = 4 ka drun mis(nd.line, nd.col, "a kor can't hold nothing")
         ven mt : tmap!(kt, vt2)
         ln : nd.line
@@ -3162,7 +3456,7 @@ kel Gen
                 conv!(gn.kids[0], wk)
             zal
                 kt : strip!(ex!(gn.kids[0], -1))
-                zo kt =/= 0 ek kt =/= 2 ek kt =/= 3 ka drun mis(gn.line, gn.col, "a kor's keys must be tal, vis or ser, not " + tkey[kt])
+                zo kt =/= 0 ek kt =/= 2 ek kt =/= 3 ek kt =/= 5 ka drun mis(gn.line, gn.col, "a kor's keys must be tal, vis, ser or zan, not " + tkey[kt])
             sil vt2 : wv
             zo wv >= 0
                 ctx : "a kor value"
@@ -3769,7 +4063,7 @@ kel Gen
         ven fns [ser] : []
         pas i, nm ov oname
             fns.pon("{\"name\":" + jq(nm) + ",\"short\":" + jq(oshort[i]) + ",\"kind\":" + jq(okind[i]) + ",\"params\":" + (oparams[i] tu ser) + ",\"slots\":" + (oslots[i] tu ser) + ",\"code\":[[" + ocode[i].jun(",") + "]],\"lines\":[[" + olines[i].jun(",") + "]],\"names\":[[" + jqs(onames[i]) + "]],\"ptypes\":[[" + optypes[i].jun(",") + "]],\"ret\":" + (oret[i] tu ser) + "}")
-        tem "{\"magic\":\"indigent-seed\",\"version\":5,\"needs\":[[" + needs() + "]],\"types\":[[" + ts.jun(",") + "]],\"consts\":[[" + cv.jun(",") + "]],\"fns\":[[" + fns.jun(",") + "]]}"
+        tem "{\"magic\":\"indigent-seed\",\"version\":6,\"needs\":[[" + needs() + "]],\"types\":[[" + ts.jun(",") + "]],\"consts\":[[" + cv.jun(",") + "]],\"fns\":[[" + fns.jun(",") + "]]}"
 
 ~ ---------------------------------------------------------------- run
 

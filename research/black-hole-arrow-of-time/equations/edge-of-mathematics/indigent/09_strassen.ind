@@ -1,0 +1,112 @@
+~ 9. Matrix multiplication: Strassen's seven products, checked as an identity and by use.
+
+~ The four blocks from Strassen's formulas, minus the schoolbook ones. Each entry is a sum of
+~ products of one of a..d and one of e..h, so it is multilinear: if it is 0 at every point of
+~ {0, 1}^8 it is 0 everywhere. All 256 points are tried.
+sil zero : 0
+pas code ov 0 tai 256
+    sil v : pila(8, 0)
+    pas i ov 0 tai 8
+        v[i] : nu.bek(nu.sag(code, i), 1)
+    ven a : v[0]
+    ven b : v[1]
+    ven c : v[2]
+    ven d : v[3]
+    ven e : v[4]
+    ven f : v[5]
+    ven g : v[6]
+    ven h : v[7]
+    ven m1 : (a + d) * (e + h)
+    ven m2 : (c + d) * e
+    ven m3 : a * (f - h)
+    ven m4 : d * (g - e)
+    ven m5 : (a + b) * h
+    ven m6 : (c - a) * (e + f)
+    ven m7 : (b - d) * (g + h)
+    zo m1 + m4 - m5 + m7 = a * e + b * g ek m3 + m5 = a * f + b * h ek m2 + m4 = c * e + d * g ek m1 - m2 + m3 + m6 = c * f + d * h ka zero : zero + 1
+kan "Strassen's identity holds at [zero] of 256 points of {0, 1}^8, so for all numbers"
+
+~ For blocks, nothing may swap the order of a product. Strassen run recursively on random
+~ 32 x 32 whole-number matrices gives exactly the schoolbook answer.
+olo add(x [[tal]], y [[tal]], sg tal) ru [[tal]]
+    sil r [[tal]] : []
+    pas i ov 0 tai x.lar
+        sil row [tal] : []
+        pas j ov 0 tai x.lar
+            row.pon(x[i][j] + sg * y[i][j])
+        r.pon(row)
+    tem r
+olo part(x [[tal]], bi tal, bj tal) ru [[tal]]
+    ven k : x.lar / 2
+    sil r [[tal]] : []
+    pas i ov 0 tai k
+        r.pon(x[bi * k + i][bj * k tai bj * k + k])
+    tem r
+olo strassen(x [[tal]], y [[tal]]) ru [[tal]]
+    zo x.lar = 1 ka tem [[x[0][0] * y[0][0]]]
+    ven a : part(x, 0, 0)
+    ven b : part(x, 0, 1)
+    ven c : part(x, 1, 0)
+    ven d : part(x, 1, 1)
+    ven e : part(y, 0, 0)
+    ven f : part(y, 0, 1)
+    ven g : part(y, 1, 0)
+    ven h : part(y, 1, 1)
+    ven m1 : strassen(add(a, d, 1), add(e, h, 1))
+    ven m2 : strassen(add(c, d, 1), e)
+    ven m3 : strassen(a, add(f, h, -1))
+    ven m4 : strassen(d, add(g, e, -1))
+    ven m5 : strassen(add(a, b, 1), h)
+    ven m6 : strassen(add(c, a, -1), add(e, f, 1))
+    ven m7 : strassen(add(b, d, -1), add(g, h, 1))
+    ven r11 : add(add(m1, m4, 1), add(m7, m5, -1), 1)
+    ven r12 : add(m3, m5, 1)
+    ven r21 : add(m2, m4, 1)
+    ven r22 : add(add(m1, m2, -1), add(m3, m6, 1), 1)
+    ven k : a.lar
+    sil r [[tal]] : []
+    pas i ov 0 tai k
+        sil row [tal] : []
+        pas j ov 0 tai k
+            row.pon(r11[i][j])
+        pas j ov 0 tai k
+            row.pon(r12[i][j])
+        r.pon(row)
+    pas i ov 0 tai k
+        sil row2 [tal] : []
+        pas j ov 0 tai k
+            row2.pon(r21[i][j])
+        pas j ov 0 tai k
+            row2.pon(r22[i][j])
+        r.pon(row2)
+    tem r
+sil seed : 20261228
+sil same : 0
+pas trial ov 0 tai 5
+    ven n : 32
+    sil x [[tal]] : []
+    sil y [[tal]] : []
+    pas i ov 0 tai n
+        sil rx [tal] : []
+        sil ry [tal] : []
+        pas j ov 0 tai n
+            seed : seed * 48271 % 2147483647
+            rx.pon(seed % 2001 - 1000)
+            seed : seed * 48271 % 2147483647
+            ry.pon(seed % 2001 - 1000)
+        x.pon(rx)
+        y.pon(ry)
+    ven s : strassen(x, y)
+    sil eq : ya
+    pas i ov 0 tai n
+        pas j ov 0 tai n
+            sil t : 0
+            pas k ov 0 tai n
+                t : t + x[i][k] * y[k][j]
+            zo t =/= s[i][j] ka eq : nai
+    same : same + eq
+kan "Strassen on 5 random 32 x 32 matrices: [same] of 5 equal the schoolbook product exactly"
+~ the count of multiplications: 7^k for size 2^k, against 8^k
+pas k ov [1, 5, 10, 20]
+    kan "size 2^[k]: [nu.pot(7 tu zan, k)] multiplications instead of [nu.pot(8 tu zan, k)]"
+kan "so the exponent is at most log2 7 = [nu.lun(7.0) / nu.lun(2.0)]"

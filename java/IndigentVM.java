@@ -23,6 +23,7 @@ import java.io.*;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.*;
+import java.math.BigInteger;
 import java.util.function.Consumer;
 
 public final class IndigentVM {
@@ -49,7 +50,7 @@ public final class IndigentVM {
   static final class Clo { final int fi; final Object[] caps; Clo(int fi, Object[] caps) { this.fi = fi; this.caps = caps; } }
   static final class Fn { String name, shortName, kind; int params, slots, ret; int[] code, lines, ptypes; String[] names; }
   static final class Seed { List<String> needs; TypeD[] types; Object[] consts; Fn[] fns; }
-  static final int SEED_VERSION = 5, MAX_DEPTH = 10000;
+  static final int SEED_VERSION = 6, MAX_DEPTH = 10000;
   // Everything a program can do outside its own memory is an ability it must list in its seed and the
   // host must grant. Nothing is granted by default, and a seed naming an ability this VM doesn't know
   // is refused, so new abilities can be added later without old VMs granting them by accident.
@@ -78,7 +79,12 @@ public final class IndigentVM {
   static final String[] BUILTINS = { "io.input", "math.sqrt", "math.floor", "math.ceil", "math.round", "math.pow", "math.absi", "math.absr",
     "math.maxi", "math.mini", "math.maxr", "math.minr", "s.upper", "s.lower", "s.trim", "s.has", "s.starts", "s.ends", "s.find", "s.replace",
     "s.repeat", "s.split", "l.has", "l.find", "l.join", "l.add", "l.insert", "l.remove", "l.pop", "l.clear", "l.reversed", "l.sorted",
-    "l.sumi", "l.sumr", "l.min", "l.max" };
+    "l.sumi", "l.sumr", "l.min", "l.max",
+    "z.of", "z.toi", "z.add", "z.sub", "z.mul", "z.div", "z.mod", "z.neg", "z.cmp", "z.pow", "z.gcd", "z.isqrt", "z.abs", "z.tor", "z.ofr", "z.parse",
+    "q.ofz", "q.make", "q.add", "q.sub", "q.mul", "q.div", "q.neg", "q.cmp", "q.pow", "q.abs", "q.floor", "q.trunc", "q.num", "q.den", "q.tor", "q.ofr", "q.parse",
+    "b.and", "b.or", "b.xor", "b.not", "b.shl", "b.shr", "b.count", "b.len",
+    "zb.and", "zb.or", "zb.xor", "zb.not", "zb.shl", "zb.shr", "zb.count", "zb.len",
+    "math.log", "math.exp", "math.sin", "math.cos", "math.tan", "math.atan", "math.atan2", "l.sumz", "l.sumq" };
 
   // ---- a strict JSON reader for seeds; anything malformed is an error
   static final class Json {
@@ -256,7 +262,7 @@ public final class IndigentVM {
           if (!(u instanceof String) || ((String) u).length() > 200) throw broken("type " + i + " has a bad unit");
           t.unit = (String) u;
         }
-      } else if ("bool".equals(k) || "text".equals(k) || "nothing".equals(k)) t.k = (String) k;
+      } else if ("bool".equals(k) || "text".equals(k) || "nothing".equals(k) || "zan".equals(k) || "sef".equals(k)) t.k = (String) k;
       else if ("list".equals(k)) {
         Object e = d.get("elem");
         if (!isT.test(e)) throw broken("type " + i + " has a bad item type");
@@ -338,7 +344,7 @@ public final class IndigentVM {
       TypeD d = types[i];
       int[] inner = "list".equals(d.k) ? new int[] { d.elem } : "map".equals(d.k) ? new int[] { d.key, d.val } : "fn".equals(d.k) ? d.params : "shape".equals(d.k) ? d.fieldTypes : new int[0];
       for (int j : inner) if ("nothing".equals(types[j].k)) throw broken("type " + i + " holds nothing");
-      if ("map".equals(d.k)) { String kk = types[d.key].k; if (!kk.equals("int") && !kk.equals("bool") && !kk.equals("text")) throw broken("type " + i + " is a kor whose keys aren't tal, vis or ser"); }
+      if ("map".equals(d.k)) { String kk = types[d.key].k; if (!kk.equals("int") && !kk.equals("bool") && !kk.equals("text") && !kk.equals("zan")) throw broken("type " + i + " is a kor whose keys aren't tal, vis, ser or zan"); }
     }
     String[] REP = new String[nT];
     for (int i = 0; i < nT; i++) rep(types, REP, i);
@@ -357,7 +363,19 @@ public final class IndigentVM {
         // a tal too big for an instruction is written {"tal":"digits"}
         CR[i] = "I"; c = Long.parseLong((String) ((Map<String, Object>) c).get("tal"));
       }
-      else throw broken("constant " + i + " isn't a number, text, tal or ya/nai");
+      else if (c instanceof Map && ((Map<String, Object>) c).size() == 1 && ((Map<String, Object>) c).get("zan") instanceof String
+        && ((String) ((Map<String, Object>) c).get("zan")).length() <= 400000 && ((String) ((Map<String, Object>) c).get("zan")).matches("-?(0|[1-9][0-9]*)")
+        && new BigInteger((String) ((Map<String, Object>) c).get("zan")).abs().bitLength() <= MAX_ZBITS) {
+        // a zan is written {"zan":"digits"}
+        CR[i] = "Z"; c = new BigInteger((String) ((Map<String, Object>) c).get("zan"));
+      }
+      else if (c instanceof Map && ((Map<String, Object>) c).size() == 1 && ((Map<String, Object>) c).get("sef") instanceof String
+        && ((String) ((Map<String, Object>) c).get("sef")).length() <= 400000 && ((String) ((Map<String, Object>) c).get("sef")).matches("-?(0|[1-9][0-9]*)/[1-9][0-9]*")
+        && sefConst((String) ((Map<String, Object>) c).get("sef")) != null) {
+        // a sef is written {"sef":"n/d"}
+        CR[i] = "Q"; c = sefConst((String) ((Map<String, Object>) c).get("sef"));
+      }
+      else throw broken("constant " + i + " isn't a number, text, tal, zan, sef or ya/nai");
       consts[i] = c;
     }
 
@@ -468,6 +486,8 @@ public final class IndigentVM {
       case "real": r = "R"; break;
       case "bool": r = "B"; break;
       case "text": r = "T"; break;
+      case "zan": r = "Z"; break;
+      case "sef": r = "Q"; break;
       default: r = "N";
     }
     return REP[i] = r;
@@ -481,6 +501,22 @@ public final class IndigentVM {
       "l.has", "l.find", "l.join", "l.add", "l.remove" };
     for (String b : two) BNEED.put(b, 2);
     BNEED.put("io.input", 0); BNEED.put("s.replace", 3); BNEED.put("l.insert", 3);
+    // the exact-number, bit and elementary built-ins: name, result, then each value
+    String[][] xsig = {
+      { "z.of", "Z", "I" }, { "z.toi", "I", "Z" }, { "z.add", "Z", "Z", "Z" }, { "z.sub", "Z", "Z", "Z" }, { "z.mul", "Z", "Z", "Z" },
+      { "z.div", "Z", "Z", "Z" }, { "z.mod", "Z", "Z", "Z" }, { "z.neg", "Z", "Z" }, { "z.cmp", "I", "Z", "Z" }, { "z.pow", "Z", "Z", "I" },
+      { "z.gcd", "Z", "Z", "Z" }, { "z.isqrt", "Z", "Z" }, { "z.abs", "Z", "Z" }, { "z.tor", "R", "Z" }, { "z.ofr", "Z", "n" }, { "z.parse", "Z", "T" },
+      { "q.ofz", "Q", "Z" }, { "q.make", "Q", "Z", "Z" }, { "q.add", "Q", "Q", "Q" }, { "q.sub", "Q", "Q", "Q" }, { "q.mul", "Q", "Q", "Q" },
+      { "q.div", "Q", "Q", "Q" }, { "q.neg", "Q", "Q" }, { "q.cmp", "I", "Q", "Q" }, { "q.pow", "Q", "Q", "I" }, { "q.abs", "Q", "Q" },
+      { "q.floor", "Z", "Q" }, { "q.trunc", "Z", "Q" }, { "q.num", "Z", "Q" }, { "q.den", "Z", "Q" }, { "q.tor", "R", "Q" }, { "q.ofr", "Q", "n" },
+      { "q.parse", "Q", "T" },
+      { "b.and", "I", "I", "I" }, { "b.or", "I", "I", "I" }, { "b.xor", "I", "I", "I" }, { "b.not", "I", "I" }, { "b.shl", "I", "I", "I" },
+      { "b.shr", "I", "I", "I" }, { "b.count", "I", "I" }, { "b.len", "I", "I" },
+      { "zb.and", "Z", "Z", "Z" }, { "zb.or", "Z", "Z", "Z" }, { "zb.xor", "Z", "Z", "Z" }, { "zb.not", "Z", "Z" }, { "zb.shl", "Z", "Z", "I" },
+      { "zb.shr", "Z", "Z", "I" }, { "zb.count", "I", "Z" }, { "zb.len", "I", "Z" },
+      { "math.log", "R", "n" }, { "math.exp", "R", "n" }, { "math.sin", "R", "n" }, { "math.cos", "R", "n" }, { "math.tan", "R", "n" },
+      { "math.atan", "R", "n" }, { "math.atan2", "R", "n", "n" } };
+    for (String[] x : xsig) { BSIG.put(x[0], x); BNEED.put(x[0], x.length - 2); }
     // name, result, then each value: "n" means any number
     String[][] sig = { { "io.input", "T" }, { "math.sqrt", "R", "n" }, { "math.floor", "R", "n" }, { "math.ceil", "R", "n" }, { "math.round", "R", "n" },
       { "math.pow", "R", "n", "n" }, { "math.absi", "I", "I" }, { "math.absr", "R", "n" }, { "math.maxi", "I", "I", "I" }, { "math.mini", "I", "I", "I" },
@@ -585,11 +621,13 @@ public final class IndigentVM {
               case "l.pop": res = e; break;
               case "l.clear": res = null; break;
               case "l.reversed": res = L; break;
-              case "l.sorted": if (!(numr(e) || "T".equals(e))) throw broken(w + "only numbers and text can be sorted"); res = L; break;
+              case "l.sorted": if (!(numr(e) || "T".equals(e) || "Z".equals(e) || "Q".equals(e))) throw broken(w + "only numbers and text can be sorted"); res = L; break;
               case "l.sumi": if (!"I".equals(e)) throw broken(w + "sumi needs tal items"); res = "I"; break;
               case "l.sumr": if (!numr(e)) throw broken(w + "sum needs numbers"); res = "R"; break;
-              case "l.min": if (!numr(e)) throw broken(w + "min needs numbers"); res = e; break;
-              default: if (!numr(e)) throw broken(w + "max needs numbers"); res = e; break;
+              case "l.sumz": if (!"Z".equals(e)) throw broken(w + "sumz needs zan items"); res = "Z"; break;
+              case "l.sumq": if (!"Q".equals(e)) throw broken(w + "sumq needs sef items"); res = "Q"; break;
+              case "l.min": if (!(numr(e) || "Z".equals(e) || "Q".equals(e))) throw broken(w + "min needs numbers"); res = e; break;
+              default: if (!(numr(e) || "Z".equals(e) || "Q".equals(e))) throw broken(w + "max needs numbers"); res = e; break;
             }
             if (res != null) push(st, res, w);
           } else {
@@ -725,10 +763,16 @@ public final class IndigentVM {
     if (x == Double.NEGATIVE_INFINITY) return "-infinity";
     if (x == 0) return "0";
     // shortest digits that read back as x, each try rounded exactly from x's true value
+    // (as JavaScript does: the fewest digits; of those, the closest to x; of two as close, the even)
     java.math.BigDecimal exact = new java.math.BigDecimal(Math.abs(x)), r = null;
-    for (int p = 1; p <= 17; p++) {
-      r = exact.round(new java.math.MathContext(p, java.math.RoundingMode.HALF_EVEN));
-      if (r.doubleValue() == Math.abs(x)) break;
+    for (int p = 1; p <= 17 && r == null; p++) {
+      for (java.math.RoundingMode mode : new java.math.RoundingMode[] { java.math.RoundingMode.HALF_EVEN, java.math.RoundingMode.FLOOR, java.math.RoundingMode.CEILING }) {
+        java.math.BigDecimal c = exact.round(new java.math.MathContext(p, mode));
+        if (c.doubleValue() != Math.abs(x)) continue;
+        if (r == null) { r = c; continue; }
+        int cmp = c.subtract(exact).abs().compareTo(r.subtract(exact).abs());
+        if (cmp < 0 || (cmp == 0 && !c.unscaledValue().testBit(0) && r.unscaledValue().testBit(0))) r = c;
+      }
     }
     boolean neg = x < 0;
     String d = r.unscaledValue().toString().replaceAll("0+$", "");
@@ -781,6 +825,9 @@ public final class IndigentVM {
   static IndigentError tooLong() { return rt("OutOfMemoryError", "this text would be too long (over 16777216 characters)"); }
   static IndigentError listFull() { return rt("OutOfMemoryError", "this list would be too long (over 16777216 items)"); }
   static String fmtV(TypeD[] types, int id, Object v, boolean nested) { return fmtV(types, id, v, nested, 0); }
+  // writing a big zan out in digits takes time that grows with the square of its size: STR charges it
+  static final ThreadLocal<Long> FMT_WORK = ThreadLocal.withInitial(() -> 0L);
+  static long textWork(BigInteger z) { long w = (z.bitLength() + 63) >> 6; return w > 16 ? (w * w) >> 6 : 0; }
   @SuppressWarnings("unchecked")
   static String fmtV(TypeD[] types, int id, Object v, boolean nested, int depth) {
     if (depth > MAX_NEST) throw tooDeep();
@@ -790,6 +837,8 @@ public final class IndigentVM {
       case "real": return d.unit == null ? fmtDouble(toR(v)) : fmtDouble(toR(v)) + " " + d.unit;
       case "bool": return (Boolean) v ? "ya" : "nai";
       case "text": return nested ? quote((String) v) : (String) v;
+      case "zan": FMT_WORK.set(FMT_WORK.get() + textWork((BigInteger) v)); return v.toString();
+      case "sef": FMT_WORK.set(FMT_WORK.get() + textWork(((Sef) v).n) + textWork(((Sef) v).d)); return v.toString();
       case "list": {
         StringBuilder b = new StringBuilder("[");
         List<Object> xs = (List<Object>) v;
@@ -866,6 +915,7 @@ public final class IndigentVM {
   static boolean eqV(TypeD[] types, int id, Object a, Object b, int depth) {
     if (depth > MAX_NEST) throw tooDeep();
     TypeD d = types[id];
+    if ("zan".equals(d.k) || "sef".equals(d.k)) return a.equals(b);
     if ("list".equals(d.k)) {
       if (a == b) return true;
       List<Object> x = (List<Object>) a, y = (List<Object>) b;
@@ -1007,10 +1057,12 @@ public final class IndigentVM {
   static String keyText(Object k) {
     if (k instanceof String) { String s = (String) k; return quote(s.length() > 200 ? s.substring(0, 200) + "…" : s); }
     if (k instanceof Boolean) return (Boolean) k ? "ya" : "nai";
-    return Long.toString((Long) k);
+    return k.toString();
   }
   static IndigentError noKey(Object k) { return rt("KeyError", "the kor has no key " + keyText(k)); }
   static int cmp(Object a, Object b) {
+    if (a instanceof BigInteger) return ((BigInteger) a).compareTo((BigInteger) b);
+    if (a instanceof Sef) return cmpQ((Sef) a, (Sef) b);
     if (a instanceof Number) { int r = ncmp(a, b); return r == 2 ? 0 : r; }
     int c = ((String) a).compareTo((String) b);
     return c < 0 ? -1 : c > 0 ? 1 : 0;
@@ -1135,6 +1187,10 @@ public final class IndigentVM {
         List<Object> xs = (List<Object>) a[0];
         if (xs.isEmpty()) throw rt("EmptyListError", "can't take the " + (id == 34 ? "min" : "max") + " of an empty list");
         Object m = xs.get(0);
+        if (m instanceof BigInteger || m instanceof Sef) {
+          for (Object o : xs) { int c = cmp(o, m); if (id == 35 ? c > 0 : c < 0) m = o; }
+          return m;
+        }
         for (Object o : xs) {
           if (o instanceof Double && Double.isNaN((Double) o)) return Double.NaN;
           int c = ncmp(o, m);
@@ -1142,8 +1198,221 @@ public final class IndigentVM {
         }
         return m;
       }
+      default: return xbuiltin(BUILTINS[id], a);
     }
-    throw new IllegalStateException("unknown built-in " + id);
+  }
+
+  // ===================================================================== exact numbers
+  // zan: a whole number of any size (BigInteger). sef: a fraction n/d, always reduced, d > 0. The
+  // rules, limits, messages and step charges are the same as the JavaScript VM's, line for line.
+  static final int MAX_ZBITS = 1048576;
+  static final class Sef {
+    final BigInteger n, d;
+    Sef(BigInteger n, BigInteger d) { this.n = n; this.d = d; }
+    @Override public boolean equals(Object o) { return o instanceof Sef && ((Sef) o).n.equals(n) && ((Sef) o).d.equals(d); }
+    @Override public int hashCode() { return n.hashCode() * 31 + d.hashCode(); }
+    @Override public String toString() { return d.equals(BigInteger.ONE) ? n.toString() : n + "/" + d; }
+  }
+  static Sef sefConst(String t) {
+    int at = t.indexOf('/');
+    BigInteger n = new BigInteger(t.substring(0, at)), d = new BigInteger(t.substring(at + 1));
+    BigInteger g = n.gcd(d);
+    if (!g.equals(BigInteger.ONE)) { n = n.divide(g); d = d.divide(g); }
+    if (n.abs().bitLength() > MAX_ZBITS || d.bitLength() > MAX_ZBITS) return null;
+    return new Sef(n, d);
+  }
+  long xwork;
+  static int bitsOf(BigInteger x) { return x.abs().bitLength(); }
+  static long wordsOf(BigInteger x) { return (bitsOf(x) + 63) >> 6; }
+  static IndigentError zTooBig() { return rt("OutOfMemoryError", "this zan would have more than " + MAX_ZBITS + " bits"); }
+  static IndigentError zeroDiv() { return rt("DivideByZeroError", "division by zero"); }
+  static IndigentError shiftBad(long n) { return rt("ArgumentError", "can't shift by " + n + " places"); }
+  BigInteger zres(BigInteger x) { int b = bitsOf(x); if (b > MAX_ZBITS) throw zTooBig(); if (b > 64) spend(b >> 6); return x; }
+  void work2(BigInteger a, BigInteger b) { xwork += (wordsOf(a) * wordsOf(b)) >> 6; }
+  // a gcd takes about one step per bit, each on numbers of the full size: 16 steps per pair of words
+  void workG(BigInteger a, BigInteger b) { xwork += (wordsOf(a) * wordsOf(b)) << 4; }
+  void work1(BigInteger a, BigInteger b) { xwork += (wordsOf(a) + wordsOf(b)) >> 6; }
+  Sef sefOf(BigInteger n, BigInteger d) {
+    if (d.signum() == 0) throw zeroDiv();
+    if (d.signum() < 0) { n = n.negate(); d = d.negate(); }
+    workG(n, d);
+    BigInteger g = n.gcd(d);
+    if (!g.equals(BigInteger.ONE)) { n = n.divide(g); d = d.divide(g); }
+    zres(n); zres(d);
+    return new Sef(n, d);
+  }
+  static Sef sefZ(BigInteger z) { return new Sef(z, BigInteger.ONE); }
+  static int cmpQ(Sef a, Sef b) { return a.n.multiply(b.d).compareTo(b.n.multiply(a.d)); }
+  static BigInteger floorQ(Sef q) {
+    if (q.n.signum() >= 0) return q.n.divide(q.d);
+    return q.n.negate().add(q.d).subtract(BigInteger.ONE).divide(q.d).negate();
+  }
+  // n/d as the nearest dek (ties to even), or a stop when it is too big for one
+  static double toDek(BigInteger n, BigInteger d) {
+    if (n.signum() == 0) return 0.0;
+    boolean neg = n.signum() < 0;
+    if (neg) n = n.negate();
+    int s = 55 - (n.bitLength() - d.bitLength());
+    BigInteger num = s >= 0 ? n.shiftLeft(s) : n, den = s >= 0 ? d : d.shiftLeft(-s);
+    BigInteger[] qr = num.divideAndRemainder(den);
+    BigInteger q = qr[0];
+    boolean sticky = qr[1].signum() != 0;
+    int b = q.bitLength(), E = b - 1 - s;
+    if (E < -1076) return neg ? -0.0 : 0.0;
+    int p = E >= -1022 ? 53 : E + 1075;
+    int drop = b - p;
+    BigInteger m = q.shiftRight(drop);
+    boolean rb = q.testBit(drop - 1);
+    if (q.and(BigInteger.ONE.shiftLeft(drop - 1).subtract(BigInteger.ONE)).signum() != 0) sticky = true;
+    if (rb && (sticky || m.testBit(0))) m = m.add(BigInteger.ONE);
+    double v = Math.scalb((double) m.longValue(), E - p + 1);
+    if (Double.isInfinite(v)) throw rt("OverflowError", "this number is too big for a dek");
+    return neg ? -v : v;
+  }
+  // the exact fraction a dek holds
+  static BigInteger[] dekParts(double x) {
+    if (Double.isNaN(x) || Double.isInfinite(x)) throw rt("ArgumentError", fmtDouble(x) + " isn't a number with an exact value");
+    long u = Double.doubleToRawLongBits(x);
+    boolean neg = u < 0;
+    int ex = (int) ((u >>> 52) & 0x7ff);
+    long man = u & ((1L << 52) - 1);
+    BigInteger n = BigInteger.valueOf(ex == 0 ? man : man | (1L << 52));
+    int e = ex == 0 ? -1074 : ex - 1075;
+    if (neg) n = n.negate();
+    while (e < 0 && n.signum() != 0 && !n.testBit(0)) { n = n.shiftRight(1); e++; }
+    if (n.signum() == 0) return new BigInteger[] { BigInteger.ZERO, BigInteger.ONE };
+    return e >= 0 ? new BigInteger[] { n.shiftLeft(e), BigInteger.ONE } : new BigInteger[] { n, BigInteger.ONE.shiftLeft(-e) };
+  }
+  BigInteger textToZan(String o) {
+    String t = trimWs(o);
+    if (!t.matches("[+-]?[0-9]+")) throw rt("ParseError", cut(quote(o), 220) + " isn't a whole number");
+    if (t.length() > 400000) throw zTooBig();
+    BigInteger z = new BigInteger(t);
+    long w = (t.length() >> 4) + 1;
+    xwork += (w * w) >> 6;
+    return zres(z);
+  }
+  static final java.util.regex.Pattern FRAC = java.util.regex.Pattern.compile("([+-]?[0-9]+)/([0-9]+)");
+  static final java.util.regex.Pattern DECI = java.util.regex.Pattern.compile("([+-]?)([0-9]+)(?:\\.([0-9]+))?");
+  Sef textToSef(String o) {
+    String t = trimWs(o);
+    java.util.regex.Matcher m = FRAC.matcher(t);
+    if (m.matches()) { if (t.length() > 400000) throw zTooBig(); return sefOf(new BigInteger(m.group(1)), new BigInteger(m.group(2))); }
+    m = DECI.matcher(t);
+    if (!m.matches()) throw rt("ParseError", cut(quote(o), 220) + " isn't a fraction like 3/4 or 1.25");
+    if (t.length() > 400000) throw zTooBig();
+    String fr = m.group(3) == null ? "" : m.group(3);
+    return sefOf(new BigInteger(m.group(1) + m.group(2) + fr), BigInteger.TEN.pow(fr.length()));
+  }
+  static long popZ(BigInteger x) { return x.abs().bitCount(); }
+  static long fitTal(BigInteger z) { if (z.bitLength() > 63) throw overflow(); return z.longValue(); }
+
+  @SuppressWarnings("unchecked")
+  Object xbuiltin(String nm, Object[] a) {
+    switch (nm) {
+      case "z.of": return BigInteger.valueOf((Long) a[0]);
+      case "z.toi": { BigInteger z = (BigInteger) a[0]; if (z.bitLength() > 63) throw rt("OverflowError", cut(z.toString(), 200) + " doesn't fit in a tal"); return z.longValue(); }
+      case "z.add": { BigInteger x = (BigInteger) a[0], y = (BigInteger) a[1]; work1(x, y); return zres(x.add(y)); }
+      case "z.sub": { BigInteger x = (BigInteger) a[0], y = (BigInteger) a[1]; work1(x, y); return zres(x.subtract(y)); }
+      case "z.mul": { BigInteger x = (BigInteger) a[0], y = (BigInteger) a[1]; if ((long) bitsOf(x) + bitsOf(y) > MAX_ZBITS + 1) throw zTooBig(); work2(x, y); return zres(x.multiply(y)); }
+      case "z.div": { BigInteger x = (BigInteger) a[0], y = (BigInteger) a[1]; if (y.signum() == 0) throw zeroDiv(); work2(x, y); return zres(x.divide(y)); }
+      case "z.mod": { BigInteger x = (BigInteger) a[0], y = (BigInteger) a[1]; if (y.signum() == 0) throw zeroDiv(); work2(x, y); return zres(x.remainder(y)); }
+      case "z.neg": return zres(((BigInteger) a[0]).negate());
+      case "z.cmp": { BigInteger x = (BigInteger) a[0], y = (BigInteger) a[1]; work1(x, y); return (long) x.compareTo(y); }
+      case "z.pow": {
+        BigInteger x = (BigInteger) a[0];
+        long e = (Long) a[1];
+        if (e < 0) throw rt("ArgumentError", "a zan can only be raised to a whole power of 0 or more, not " + e);
+        if (e == 0 || x.equals(BigInteger.ONE)) return BigInteger.ONE;
+        if (x.signum() == 0) return BigInteger.ZERO;
+        if (x.equals(BigInteger.ONE.negate())) return e % 2 == 0 ? BigInteger.ONE : BigInteger.ONE.negate();
+        if (e > MAX_ZBITS || (long) (bitsOf(x) - 1) * e > MAX_ZBITS) throw zTooBig();
+        BigInteger r = x.pow((int) e);
+        xwork += (wordsOf(r) * wordsOf(r)) >> 6;
+        return zres(r);
+      }
+      case "z.gcd": { BigInteger x = (BigInteger) a[0], y = (BigInteger) a[1]; workG(x, y); return x.gcd(y); }
+      case "z.isqrt": {
+        BigInteger x = (BigInteger) a[0];
+        if (x.signum() < 0) throw rt("ArgumentError", cut(x.toString(), 200) + " has no whole square root");
+        if (x.compareTo(BigInteger.TWO) < 0) return x;
+        xwork += (wordsOf(x) * wordsOf(x)) >> 4;
+        return x.sqrt();
+      }
+      case "z.abs": return zres(((BigInteger) a[0]).abs());
+      case "z.tor": return toDek((BigInteger) a[0], BigInteger.ONE);
+      case "z.ofr": { if (a[0] instanceof Long) return BigInteger.valueOf((Long) a[0]); BigInteger[] nd = dekParts((Double) a[0]); return zres(nd[0].divide(nd[1])); }
+      case "z.parse": return textToZan((String) a[0]);
+      case "q.ofz": return sefZ((BigInteger) a[0]);
+      case "q.make": return sefOf((BigInteger) a[0], (BigInteger) a[1]);
+      case "q.add": { Sef x = (Sef) a[0], y = (Sef) a[1]; return sefOf(x.n.multiply(y.d).add(y.n.multiply(x.d)), x.d.multiply(y.d)); }
+      case "q.sub": { Sef x = (Sef) a[0], y = (Sef) a[1]; return sefOf(x.n.multiply(y.d).subtract(y.n.multiply(x.d)), x.d.multiply(y.d)); }
+      case "q.mul": { Sef x = (Sef) a[0], y = (Sef) a[1]; return sefOf(x.n.multiply(y.n), x.d.multiply(y.d)); }
+      case "q.div": { Sef x = (Sef) a[0], y = (Sef) a[1]; if (y.n.signum() == 0) throw zeroDiv(); return sefOf(x.n.multiply(y.d), x.d.multiply(y.n)); }
+      case "q.neg": { Sef x = (Sef) a[0]; return new Sef(x.n.negate(), x.d); }
+      case "q.cmp": { Sef x = (Sef) a[0], y = (Sef) a[1]; work1(x.n, y.d); work1(y.n, x.d); return (long) cmpQ(x, y); }
+      case "q.pow": {
+        Sef x = (Sef) a[0];
+        long e = (Long) a[1];
+        if (e == 0) return sefZ(BigInteger.ONE);
+        if (x.n.signum() == 0) { if (e < 0) throw zeroDiv(); return x; }
+        if (x.d.equals(BigInteger.ONE) && x.n.abs().equals(BigInteger.ONE)) return sefZ(x.n.signum() > 0 || e % 2 == 0 ? BigInteger.ONE : BigInteger.ONE.negate());
+        if (e == Long.MIN_VALUE || Math.abs(e) > MAX_ZBITS || (long) (Math.max(bitsOf(x.n), bitsOf(x.d)) - 1) * Math.abs(e) > MAX_ZBITS) throw zTooBig();
+        int k = (int) Math.abs(e);
+        BigInteger n = x.n.pow(k), d = x.d.pow(k);
+        xwork += (wordsOf(n) * wordsOf(n) + wordsOf(d) * wordsOf(d)) >> 6;
+        zres(n); zres(d);
+        if (e < 0) { BigInteger t2 = n; n = d; d = t2; if (d.signum() < 0) { n = n.negate(); d = d.negate(); } }
+        return new Sef(n, d);
+      }
+      case "q.abs": { Sef x = (Sef) a[0]; return x.n.signum() < 0 ? new Sef(x.n.negate(), x.d) : x; }
+      case "q.floor": return floorQ((Sef) a[0]);
+      case "q.trunc": { Sef x = (Sef) a[0]; return x.n.divide(x.d); }
+      case "q.num": return ((Sef) a[0]).n;
+      case "q.den": return ((Sef) a[0]).d;
+      case "q.tor": { Sef x = (Sef) a[0]; return toDek(x.n, x.d); }
+      case "q.ofr": { if (a[0] instanceof Long) return sefZ(BigInteger.valueOf((Long) a[0])); BigInteger[] nd = dekParts((Double) a[0]); return new Sef(zres(nd[0]), nd[1]); }
+      case "q.parse": return textToSef((String) a[0]);
+      case "b.and": return (Long) a[0] & (Long) a[1];
+      case "b.or": return (Long) a[0] | (Long) a[1];
+      case "b.xor": return (Long) a[0] ^ (Long) a[1];
+      case "b.not": return ~(Long) a[0];
+      case "b.shl": {
+        long x = (Long) a[0], n = (Long) a[1];
+        if (n < 0) throw shiftBad(n);
+        if (x == 0) return 0L;
+        if (n > 64) throw overflow();
+        return fitTal(BigInteger.valueOf(x).shiftLeft((int) n));
+      }
+      case "b.shr": { long x = (Long) a[0], n = (Long) a[1]; if (n < 0) throw shiftBad(n); return n >= 63 ? (x < 0 ? -1L : 0L) : x >> n; }
+      case "b.count": return popZ(BigInteger.valueOf((Long) a[0]));
+      case "b.len": return (long) bitsOf(BigInteger.valueOf((Long) a[0]));
+      case "zb.and": { BigInteger x = (BigInteger) a[0], y = (BigInteger) a[1]; work1(x, y); return zres(x.and(y)); }
+      case "zb.or": { BigInteger x = (BigInteger) a[0], y = (BigInteger) a[1]; work1(x, y); return zres(x.or(y)); }
+      case "zb.xor": { BigInteger x = (BigInteger) a[0], y = (BigInteger) a[1]; work1(x, y); return zres(x.xor(y)); }
+      case "zb.not": return zres(((BigInteger) a[0]).not());
+      case "zb.shl": {
+        BigInteger x = (BigInteger) a[0];
+        long n = (Long) a[1];
+        if (n < 0) throw shiftBad(n);
+        if (x.signum() == 0) return BigInteger.ZERO;
+        if (n > MAX_ZBITS || bitsOf(x) + n > MAX_ZBITS) throw zTooBig();   // n first: bitsOf(x) + n can overflow
+        return zres(x.shiftLeft((int) n));
+      }
+      case "zb.shr": { BigInteger x = (BigInteger) a[0]; long n = (Long) a[1]; if (n < 0) throw shiftBad(n); return x.shiftRight((int) Math.min(n, MAX_ZBITS + 1L)); }
+      case "zb.count": { BigInteger x = (BigInteger) a[0]; xwork += wordsOf(x) >> 6; return popZ(x); }
+      case "zb.len": return (long) bitsOf((BigInteger) a[0]);
+      case "math.log": return StrictMath.log(toR(a[0]));
+      case "math.exp": return StrictMath.exp(toR(a[0]));
+      case "math.sin": return StrictMath.sin(toR(a[0]));
+      case "math.cos": return StrictMath.cos(toR(a[0]));
+      case "math.tan": return StrictMath.tan(toR(a[0]));
+      case "math.atan": return StrictMath.atan(toR(a[0]));
+      case "math.atan2": return StrictMath.atan2(toR(a[0]), toR(a[1]));
+      case "l.sumz": { BigInteger s = BigInteger.ZERO; for (Object x : (List<Object>) a[0]) { work1(s, (BigInteger) x); s = zres(s.add((BigInteger) x)); } return s; }
+      case "l.sumq": { Sef s = sefZ(BigInteger.ZERO); for (Object o : (List<Object>) a[0]) { Sef x = (Sef) o; s = sefOf(s.n.multiply(x.d).add(x.n.multiply(s.d)), s.d.multiply(x.d)); } return s; }
+    }
+    throw new IllegalStateException("unknown built-in " + nm);
   }
 
   @SuppressWarnings("unchecked")
@@ -1287,11 +1556,16 @@ public final class IndigentVM {
             for (int i = k - 1; i >= 0; i--) args[i] = st[--sp];
             Object r = builtin(code[pc + 1], args, code[pc + 3]);
             if (r != null) st[sp++] = r;
+            // big exact numbers cost steps in proportion to their size
+            if (xwork != 0) { steps += xwork; xwork = 0; if (steps > limit) throw rt("StepLimit", "stopped after " + String.format(Locale.ROOT, "%,d", limit) + " steps"); }
             pc += 4; break;
           }
           case STR: case STRN: {
+            FMT_WORK.set(0L);
             String t = fmtV(types, code[pc + 1], st[sp - 1], code[pc] == STRN);
             if (t.length() > 64) spend(t.length());
+            long fw = FMT_WORK.get();
+            if (fw != 0) { FMT_WORK.set(0L); steps += fw; if (steps > limit) throw rt("StepLimit", "stopped after " + String.format(Locale.ROOT, "%,d", limit) + " steps"); }
             st[sp - 1] = t; pc += 2; break;
           }
           case LIST: {

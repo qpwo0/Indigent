@@ -1,0 +1,30 @@
+~ 11. Busy beavers: run the champion machines to the end, in exact whole numbers.
+~ A machine is a table: for each state and the symbol under the head, what to write,
+~ which way to move (1 right, -1 left) and the next state (-1 halts).
+
+olo run(wr [tal], mv [tal], nx [tal], cells tal) ru [tal]
+    sil tape : pila(cells, 0)
+    sil head : cells / 2
+    sil state : 0
+    sil steps : 0
+    lum state >= 0
+        ven i : state * 2 + tape[head]
+        tape[head] : wr[i]
+        head : head + mv[i]
+        state : nx[i]
+        steps : steps + 1
+    sil ones : 0
+    pas c ov tape
+        ones : ones + c
+    tem [steps, ones]
+
+~ the table is read as: A on 0, A on 1, B on 0, B on 1, ...
+ven r2 : run([1, 1, 1, 1], [1, -1, -1, 1], [1, 1, 0, -1], 64)
+kan "2 states: halts after [r2[0]] steps with [r2[1]] ones (S(2) = 6)"
+ven r3 : run([1, 1, 1, 0, 1, 1], [1, 1, -1, 1, -1, -1], [1, -1, 1, 2, 2, 0], 64)
+kan "3 states: halts after [r3[0]] steps with [r3[1]] ones (S(3) = 21)"
+ven r4 : run([1, 1, 1, 0, 1, 1, 1, 0], [1, -1, -1, -1, 1, -1, 1, 1], [1, 1, 0, 2, -1, 3, 3, 0], 64)
+kan "4 states: halts after [r4[0]] steps with [r4[1]] ones (S(4) = 107)"
+~ the 5-state champion of Marxen and Buntrock, as tabled in the document
+ven r5 : run([1, 1, 1, 1, 1, 0, 1, 1, 1, 0], [1, -1, 1, 1, 1, -1, -1, -1, 1, -1], [1, 2, 2, 1, 3, 4, 0, 3, -1, 0], 30000)
+kan "5 states: halts after [r5[0]] steps with [r5[1]] ones (the document: 47,176,870 steps, 4,098 ones)"

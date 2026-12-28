@@ -1,0 +1,214 @@
+### bits.ind (exit 0)
+2
+7
+5
+-7
+255
+48
+3
+-1
+-1
+0
+1
+0
+64
+4611686018427387904
+6
+9
+0
+1
+1
+0.5463024898437905
+3.141592653589793
+-2.356194490192345
+nan
+infinity
+0
+
+### exact.ind (exit 0)
+123456789012345678901234567890
+15241578753238836750495351562536198787501905199875019052100
+30! = 265252859812191058636308480000000
+265252859812191058636308480
+0
+-123456789012345678901234567890
+ya
+5/6
+ya
+ya
+1/10
+nai
+-22/7 floor -4 ceil -3 num -22 den 7
+-3.142857142857143
+27/8
+21
+1000000000000000
+8
+14
+6
+-1
+4611686018427387904
+-4
+8
+11
+126419751948641975194864197519360
+0.6931471805599453
+2.7182818284590455
+1.2246467991473532e-16
+3.141592653589793
+[1, 2, 3]
+6
+7/8
+[1/8, 1/4, 1/2]
+1/2
+12345678901234567890124
+-1/4
+5/4
+2.6525285981219107e32
+1/10
+3602879701896397/36028797018963968
+a sef that isn't 0 counts as ya
+7
+
+### fractions.ind (exit 0)
+3/10
+ya
+nai
+-3/4
+0
+2
+1048575/1048576
+1/1048576
+ya
+9/4
+[1/4, 1/3, 1/2]
+1/2
+1/3
+-5/2
+3
+-3
+-3
+-4
+-3
+0.3333333333333333
+2/3
+1/3
+-1/8
+ya
+3602879701896397/36028797018963968
+3602879701896397
+36028797018963968
+11/6
+61969/2500
+
+### wholes.ind (exit 1)
+93326215443944152681699238856266700490715968264381621468592963895217599993229915608941463976156518286253697920827223758251185210916864000000000000000000000000
+158
+437918130
+115792089237316195423570985008687907853269984665640564039457584007913129639935
+257
+256
+1267650600228229401496703205376
+158456325028528675187087900672
+-1
+6148914691236517205
+9223372036854775808
+a hundred factorial
+5
+1267650600228229401496703205376
+4
+0
+-1
+-123
+ya
+ya
+9.332621544394415e157
+Indigent stopped on line 29 (too big):
+this number is too big for a dek
+
+### error case 1 (exit 1)
+Indigent stopped on line 1 (too big):
+the result doesn't fit in a tal (from -9223372036854775808 to 9223372036854775807)
+
+### error case 2 (exit 1)
+Indigent stopped on line 1 (bad value):
+can't shift by -1 places
+
+### error case 3 (exit 1)
+Indigent stopped on line 1 (division by zero):
+division by zero
+
+### error case 4 (exit 1)
+Indigent stopped on line 1 (out of memory):
+this zan would have more than 1048576 bits
+
+### error case 5 (exit 1)
+Indigent stopped on line 1 (out of memory):
+this zan would have more than 1048576 bits
+
+### error case 6 (exit 1)
+Indigent stopped on line 1 (division by zero):
+division by zero
+
+### error case 7 (exit 1)
+prog.ind:1:18: error: '%' works on whole numbers; a sef divides exactly with /
+
+### error case 8 (exit 0)
+5/6
+
+### error case 9 (exit 1)
+prog.ind:1:13: error: expected zan but found dek
+
+### error case 10 (exit 1)
+Indigent stopped on line 1 (not a number):
+"abc" isn't a whole number
+
+### error case 11 (exit 1)
+Indigent stopped on line 1 (division by zero):
+division by zero
+
+### error case 12 (exit 1)
+Indigent stopped on line 1 (not a number):
+"1.2.3" isn't a fraction like 3/4 or 1.25
+
+### error case 13 (exit 1)
+Indigent stopped on line 1 (too big):
+12345678901234567890 doesn't fit in a tal
+
+### error case 14 (exit 1)
+Indigent stopped on line 1 (bad value):
+-4 has no whole square root
+
+### error case 15 (exit 1)
+Indigent stopped on line 1 (division by zero):
+division by zero
+
+### error case 16 (exit 1)
+Indigent stopped on line 1 (too big):
+this number is too big for a dek
+
+### error case 17 (exit 1)
+Indigent stopped on line 1 (too big):
+this number is too big for a dek
+
+### error case 18 (exit 0)
+2.7182818284590455
+
+### error case 19 (exit 1)
+prog.ind:1:14: error: nu.lun needs a tal or dek with no unit, not zan
+
+### error case 20 (exit 1)
+prog.ind:1:11: error: 'q' is fixed, so it needs its value now: ven q : ...
+
+### error case 21 (exit 1)
+Indigent stopped on line 1 (bad value):
+nan isn't a number with an exact value
+
+### error case 22 (exit 1)
+prog.ind:1:11: error: an exact number is raised to a tal power, like nu.pot(x, 3)
+
+### error case 23 (exit 1)
+prog.ind:1:12: error: nu.pay takes a sef, not tal
+
+### error case 24 (exit 1)
+prog.ind:1:24: error: nu.sol shifts by a tal, not a zan

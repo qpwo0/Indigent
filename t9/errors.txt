@@ -1,0 +1,48 @@
+kan nu.sol(1, 63)
+====
+kan nu.sol(1, -1)
+====
+kan nu.bol(1, 0)
+====
+kan nu.pot(2 tu zan, 2000000)
+====
+kan nu.sol(1 tu zan, 2000000)
+====
+kan (1 tu zan) / (0 tu zan)
+====
+kan nu.bol(1, 3) % nu.bol(1, 2)
+====
+ven a : nu.bol(1, 3)
+kan a + 0.5
+====
+ven z zan : 1.5
+====
+kan "abc" tu zan
+====
+kan "1/0" tu sef
+====
+kan "1.2.3" tu sef
+====
+kan 12345678901234567890 tu tal
+====
+kan nu.kok(-4 tu zan)
+====
+kan nu.pot(nu.bol(0, 1), -1)
+====
+kan nu.pot(10 tu zan, 400) tu dek * 0.0 + nu.pot(10 tu zan, 400) tu dek
+====
+kan nu.pot(10 tu zan, 309) tu dek
+====
+kan nu.ekp(1)
+====
+kan nu.lun(2 tu zan)
+====
+ven q sef mira : 1
+====
+kan (0.0 / 0.0) tu sef
+====
+kan nu.pot(nu.bol(1, 2), 1.5)
+====
+kan nu.pay(3)
+====
+kan nu.sol(1 tu zan, 3 tu zan)
