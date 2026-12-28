@@ -12,6 +12,7 @@ folder's git history:
 | `c-logic` | 64-bit `tal`, numbers as conditions, `ya`/`nai` as 1/0, exact `tal`/`dek` comparisons |
 | `exact` | `zan` and `sef` (exact whole numbers of any size and exact fractions), bits, elementary functions, a faster VM, and the checks of *The edge of mathematics* |
 | `simulation` | `tri` vectors with units, seeded `zar` random numbers, drawing with `gor` (3D view and plots), number exponents, the fast path, and ten simulations |
+| `precise` | correctly rounded exp, log, sin, cos, tan and atan on both VMs, a faster fast path, and the speed and precision study |
 
 To return to a stage at any time, for example the foundation:
 
@@ -148,4 +149,11 @@ A program that draws lists the `draw` ability. On the command line, `--scene fra
 and writes each frame as one line of JSON. The JavaScript VM compiles long-running functions to
 JavaScript on the fly (`runSeed(seed, out, { jit: false })` turns this off); the results and step
 counts are the same either way.
+
+Since the `precise` tag: `nu.ekp`, `nu.lun`, `nu.sen`, `nu.kos`, `nu.tan` and `nu.ata` are
+correctly rounded, the best a `dek` can be, and the same on both VMs. The JavaScript VM's fast path
+also compiles runs of simple instructions without the stack. How Indigent compares with C, Rust,
+Java, JavaScript and Python on speed and precision, measured, is in `research/fastest-most-precise/`:
+it is far from the fastest, and its maths functions are now more precise than this machine's C
+library.
 

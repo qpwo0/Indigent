@@ -53,7 +53,7 @@ nai
 11
 126419751948641975194864197519360
 0.6931471805599453
-2.7182818284590455
+2.718281828459045
 1.2246467991473532e-16
 3.141592653589793
 [1, 2, 3]
@@ -192,7 +192,7 @@ Indigent stopped on line 1 (too big):
 this number is too big for a dek
 
 ### error case 18 (exit 0)
-2.7182818284590455
+2.718281828459045
 
 ### error case 19 (exit 1)
 prog.ind:1:14: error: nu.lun needs a tal or dek with no unit, not zan

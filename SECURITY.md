@@ -102,9 +102,16 @@ elementary functions) have exact signatures in both VMs. Three rules keep them s
   step budget; it now stops in 67 ms. The JavaScript VM also uses Lehmer's gcd, about four times
   faster than Euclid's on big numbers.
 - **The same bits everywhere.** `tu dek` rounds a `zan` or `sef` correctly (to the nearest `dek`,
-  ties to even) by the same integer method in both VMs. The elementary functions give identical
-  bits: the Java VM uses StrictMath, and the JavaScript VM uses its own port of fdlibm's `exp`
-  (the one StrictMath uses), since the built-in one differed in its last bit once in 300,018 tests.
+  ties to even) by the same integer method in both VMs. `exp`, `log`, `sin`, `cos`, `tan` and
+  `atan` are correctly rounded: each result is the double nearest the true value, found from an
+  interval of whole numbers that surely holds it and refined until both ends round alike (Ziv's
+  method). The correctly rounded double is unique, so both VMs give the same bits by definition,
+  not by copying one library. Tested on 600,000 fresh inputs, 120,000 published hard cases (the
+  CORE-MATH lists) and 21,949 adversarial inputs against MPFR: no result was wrong, on either VM
+  (see `research/fastest-most-precise/`). The precision is capped at 4,096 bits, so every call
+  takes bounded time; no known input needs more than a few hundred. `atan2` still uses fdlibm's
+  method (under 1 ulp), the same in both VMs: StrictMath in Java, `Math.atan2` in JavaScript,
+  which matched on 200,024 inputs.
   Shortest-digit printing of a `dek` now matches in both VMs on every number, including the ties
   where Java used to print 17 digits (2^-24, for example).
 

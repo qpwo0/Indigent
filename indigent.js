@@ -365,6 +365,226 @@
     if (vm.draw) vm.draw(line);
   };
 
+  // ===================================================================== correctly rounded functions
+  // exp, log, sin, cos, tan and atan give the double nearest the true value, every time. Each is
+  // computed as an interval [lo, hi] of whole numbers over 2^P that surely holds the true value:
+  // lower ends are rounded down and upper ends up at every step, and every series' tail is added
+  // to both ends. If lo and hi round to the same double, that double is the answer (rounding never
+  // goes backwards, so the true value between them rounds there too). If not, P is doubled and the
+  // interval is made again (Ziv's method). The answer is the unique correctly rounded double, so
+  // it is the same on every VM whatever path led there.
+  const CR_MAXP = 4096;
+  const fdivB = (a, b) => { const q = a / b; return (a % b !== 0n && (a < 0n) !== (b < 0n)) ? q - 1n : q; };
+  const cdivB = (a, b) => -fdivB(-a, b);
+  const shF = (a, k) => a >> BigInt(k);                 // floor(a / 2^k)
+  const shC = (a, k) => -((-a) >> BigInt(k));          // ceil(a / 2^k)
+  const iAdd = (A, B) => [A[0] + B[0], A[1] + B[1]];
+  const iSub = (A, B) => [A[0] - B[1], A[1] - B[0]];
+  const iNeg = A => [-A[1], -A[0]];
+  const iMul = (A, B, P) => {
+    const c = [A[0] * B[0], A[0] * B[1], A[1] * B[0], A[1] * B[1]];
+    let lo = c[0], hi = c[0];
+    for (const v of c) { if (v < lo) lo = v; if (v > hi) hi = v; }
+    return [shF(lo, P), shC(hi, P)];
+  };
+  const iDivN = (A, k) => [fdivB(A[0], k), cdivB(A[1], k)];         // by a whole number k > 0
+  const iDiv = (A, B, P) => {                                        // B must not hold 0
+    const c = [[A[0], B[0]], [A[0], B[1]], [A[1], B[0]], [A[1], B[1]]];
+    let lo = null, hi = null;
+    for (const [a, b] of c) {
+      const l = fdivB(a << BigInt(P), b), h = cdivB(a << BigInt(P), b);
+      if (lo === null || l < lo) lo = l; if (hi === null || h > hi) hi = h;
+    }
+    return [lo, hi];
+  };
+  const iRat = (n, d, P) => [fdivB(n << BigInt(P), d), cdivB(n << BigInt(P), d)];
+  const iAbsMax = A => { const a = A[0] < 0n ? -A[0] : A[0], b = A[1] < 0n ? -A[1] : A[1]; return a > b ? a : b; };
+  const iWiden = (A, t) => [A[0] - t, A[1] + t];
+  // sqrt of an interval of non-negative numbers, scaled by 2^P
+  const iSqrt = (A, P) => {
+    const isq = n => { if (n <= 0n) return 0n; let x = 1n << BigInt((bitsOf(n) + 1) >> 1); for (;;) { const y = (x + n / x) >> 1n; if (y >= x) return x; x = y; } };
+    const lo = isq(A[0] << BigInt(P)), hi0 = isq(A[1] << BigInt(P));
+    return [lo, hi0 * hi0 === (A[1] << BigInt(P)) ? hi0 : hi0 + 1n];
+  };
+  // atan of a small interval t (|t| <= 1/4 or so) by its Taylor series, with the tail bound added
+  const atanSeries = (T, P) => {
+    const T2 = iMul(T, T, P);
+    let term = T, sum = T;
+    for (let j = 1; ; j++) {
+      term = iNeg(iMul(term, T2, P));
+      sum = iAdd(sum, iDivN(term, BigInt(2 * j + 1)));
+      const m = iAbsMax(term);
+      if (m < 4n) return iWiden(sum, m + 2n * BigInt(j) + 4n);
+    }
+  };
+  // pi and ln 2, kept at the best precision made so far
+  let crPi = null, crPiP = 0, crLn2 = null, crLn2P = 0;
+  const piAt = P => {
+    if (crPiP < P) {
+      const Q = P + 16;
+      const a = iMul([4n << BigInt(Q), 4n << BigInt(Q)], atanSeries(iRat(1n, 5n, Q), Q), Q);
+      const b = atanSeries(iRat(1n, 239n, Q), Q);
+      const pi = iSub(iMul([4n << BigInt(Q), 4n << BigInt(Q)], a, Q), iMul([4n << BigInt(Q), 4n << BigInt(Q)], b, Q));
+      crPi = pi; crPiP = Q;
+    }
+    return [shF(crPi[0], crPiP - P), shC(crPi[1], crPiP - P)];
+  };
+  const ln2At = P => {
+    if (crLn2P < P) {
+      const Q = P + 16, z = iRat(1n, 3n, Q), z2 = iMul(z, z, Q);
+      let term = z, sum = z;
+      for (let j = 1; ; j++) {
+        term = iMul(term, z2, Q);
+        sum = iAdd(sum, iDivN(term, BigInt(2 * j + 1)));
+        const m = iAbsMax(term);
+        if (m < 4n) { sum = iWiden(sum, m + 4n); break; }
+      }
+      crLn2 = [sum[0] * 2n, sum[1] * 2n]; crLn2P = Q;
+    }
+    return [shF(crLn2[0], crLn2P - P), shC(crLn2[1], crLn2P - P)];
+  };
+  // an interval scaled by 2^P, times 2^k, rounded to the nearest double at both ends
+  const crRound = (A, P, k) => {
+    const sc = P - k;
+    const rd = n => sc >= 0 ? toDek(n, 1n << BigInt(sc)) : toDek(n << BigInt(-sc), 1n);
+    return [rd(A[0]), rd(A[1])];
+  };
+  const crDecide = (make, P0) => {
+    let last = null;
+    for (let P = P0; P <= CR_MAXP; P *= 2) {
+      const [A, Pk, k] = make(P);
+      if (A === null) continue;
+      const r = crRound(A, Pk, k);
+      if (r[0] === r[1] && (r[0] !== 0 || Object.is(r[0], r[1]))) return r[0];
+      last = [A, Pk, k];
+    }
+    // never seen: the interval is narrower than 2^-4000 of the value; take its middle
+    const [A, Pk, k] = last;
+    return crRound([(A[0] + A[1]) >> 1n, (A[0] + A[1]) >> 1n], Pk, k)[0];
+  };
+  const xExp = x => {
+    if (!(x * 0 === 0)) return x !== x ? x : (x > 0 ? x : 0);
+    if (x === 0) return 1;
+    if (x > 709.8) return Infinity;
+    if (x < -745.2) return 0;
+    const [n, d] = dekParts(x);
+    const k = Math.round(x / 0.6931471805599453);
+    try {
+      return crDecide(P => {
+        // r = x - k ln 2, with ln 2 to 12 more bits so that k ln 2 keeps P bits
+        const X = iRat(n, d, P), L = ln2At(P + 12), K = BigInt(k);
+        const KL = K >= 0n ? [K * L[0], K * L[1]] : [K * L[1], K * L[0]];
+        const R = iSub(X, [shF(KL[0], 12), shC(KL[1], 12)]);
+        const one = 1n << BigInt(P);
+        let term = [one, one], sum = [one, one];
+        for (let j = 1; ; j++) {
+          term = iDivN(iMul(term, R, P), BigInt(j));
+          sum = iAdd(sum, term);
+          const m = iAbsMax(term);
+          if (m < 4n) { sum = iWiden(sum, m + BigInt(j) + 4n); break; }
+        }
+        return [sum, P, k];
+      }, 128);
+    } catch (e) { if (e && e.kind === "OverflowError") return Infinity; throw e; }
+  };
+  const xLog = x => {
+    if (x !== x || x < 0) return NaN;
+    if (x === 0) return -Infinity;
+    if (x === Infinity) return Infinity;
+    if (x === 1) return 0;
+    let [n, d] = dekParts(x);
+    // x = y 2^e with y between 1/sqrt 2 and sqrt 2
+    let e = bitsOf(n) - bitsOf(d);
+    let N = e >= 0 ? n : n << BigInt(-e), D = e >= 0 ? d << BigInt(e) : d;   // y = N / D, from 1/2 up to 2
+    if (N * N * 2n < D * D) { e -= 1; N = N << 1n; }
+    else if (N * N > D * D * 2n) { e += 1; D = D << 1n; }
+    const zn = N - D, zd = N + D;
+    const lead = zn === 0n ? 0 : Math.max(0, bitsOf(zd) - bitsOf(zn < 0n ? -zn : zn));
+    return crDecide(P => {
+      const Z = iRat(zn, zd, P);
+      const Z2 = iMul(Z, Z, P);
+      let term = Z, sum = Z;
+      for (let j = 1; ; j++) {
+        term = iMul(term, Z2, P);
+        sum = iAdd(sum, iDivN(term, BigInt(2 * j + 1)));
+        const m = iAbsMax(term);
+        if (m < 4n) { sum = iWiden(sum, m + BigInt(j) + 4n); break; }
+      }
+      let r = [sum[0] * 2n, sum[1] * 2n];
+      if (e !== 0) { const L = ln2At(P); r = iAdd(r, e > 0 ? [L[0] * BigInt(e), L[1] * BigInt(e)] : [L[1] * BigInt(e), L[0] * BigInt(e)]); }
+      return [r, P, 0];
+    }, 128 + (e === 0 ? lead : 0));
+  };
+  // sin and cos of x together: x less the nearest multiple of pi/2, then the Taylor series
+  const sinCos = (n, d, P) => {
+    const mag = Math.max(0, bitsOf(n < 0n ? -n : n) - bitsOf(d));
+    const Q = P + mag + 8;
+    const pi = piAt(Q), half = [pi[0] >> 1n, -((-pi[1]) >> 1n)];
+    const X = iRat(n, d, Q);
+    // k = nearest whole number to x / (pi/2), from the middle of the interval (any k is safe)
+    const k = fdivB((X[0] << 1n) + half[0], half[0] << 1n);
+    const KH = k >= 0n ? [k * half[0], k * half[1]] : [k * half[1], k * half[0]];
+    let R = iSub(X, KH);
+    R = [shF(R[0], Q - P), shC(R[1], Q - P)];
+    const one = 1n << BigInt(P), R2 = iMul(R, R, P);
+    let ts = R, s = R, tc = [one, one], c = [one, one];
+    for (let j = 1; ; j++) {
+      tc = iNeg(iDivN(iMul(tc, R2, P), BigInt((2 * j - 1) * (2 * j))));
+      ts = iNeg(iDivN(iMul(ts, R2, P), BigInt((2 * j) * (2 * j + 1))));
+      c = iAdd(c, tc); s = iAdd(s, ts);
+      const m = iAbsMax(tc) > iAbsMax(ts) ? iAbsMax(tc) : iAbsMax(ts);
+      if (m < 4n) { const w = m + BigInt(j) + 4n; s = iWiden(s, w); c = iWiden(c, w); break; }
+    }
+    const q = Number(((k % 4n) + 4n) % 4n);
+    return q === 0 ? [s, c] : q === 1 ? [c, iNeg(s)] : q === 2 ? [iNeg(s), iNeg(c)] : [iNeg(c), s];
+  };
+  const tinyLead = (n, d) => Math.max(0, bitsOf(d) - bitsOf(n < 0n ? -n : n));
+  const xSin = x => {
+    if (!(x * 0 === 0)) return NaN;
+    if (x === 0) return x;
+    const [n, d] = dekParts(x);
+    return crDecide(P => [sinCos(n, d, P)[0], P, 0], 128 + tinyLead(n, d));
+  };
+  const xCos = x => {
+    if (!(x * 0 === 0)) return NaN;
+    if (x === 0) return 1;
+    const [n, d] = dekParts(x);
+    return crDecide(P => [sinCos(n, d, P)[1], P, 0], 128);
+  };
+  const xTan = x => {
+    if (!(x * 0 === 0)) return NaN;
+    if (x === 0) return x;
+    const [n, d] = dekParts(x);
+    return crDecide(P => {
+      const [s, c] = sinCos(n, d, P);
+      if (c[0] <= 0n && c[1] >= 0n) return [null, P, 0];
+      return [iDiv(s, c, P), P, 0];
+    }, 128 + tinyLead(n, d));
+  };
+  const xAtan = x => {
+    if (x !== x) return NaN;
+    if (x === 0) return x;
+    const neg = x < 0, ax = Math.abs(x);
+    let n = 1n, d = 1n;
+    if (ax !== Infinity) [n, d] = dekParts(ax);
+    const big = ax > 1;
+    return crDecide(P => {
+      const G = P + 8;
+      // t = |x|, or 1/|x| when |x| > 1, then halved twice: atan t = 2 atan(t / (1 + sqrt(1 + t^2)))
+      let T = ax === Infinity ? [0n, 0n] : big ? iRat(d, n, G) : iRat(n, d, G);
+      const one = 1n << BigInt(G);
+      for (let h = 0; h < 2; h++) {
+        const S = iSqrt(iAdd([one, one], iMul(T, T, G)), G);
+        T = iDiv(T, iAdd([one, one], S), G);
+      }
+      let A = atanSeries(T, G);
+      A = [A[0] * 4n, A[1] * 4n];
+      if (big) { const pi = piAt(G); A = iSub([pi[0] >> 1n, -((-pi[1]) >> 1n)], A); }
+      if (neg) A = iNeg(A);
+      return [[shF(A[0], 8), shC(A[1], 8)], P, 0];
+    }, 128 + (big ? 0 : tinyLead(n, d)));
+  };
+
   // tal as 64-bit two's complement for the bit functions
   const shiftBad = n => rt("ArgumentError", `can't shift by ${n} places`);
   const shlZ = (x, n, vm) => {
@@ -375,45 +595,6 @@
   };
   const shrZ = (x, n) => { if (n < 0) throw shiftBad(n); return x >> BigInt(n); };
   const popZ = x => { let s = absB(x).toString(2), c = 0; for (let i = 0; i < s.length; i++) if (s.charCodeAt(i) === 49) c++; return c; };
-  // fdlibm's exp (Sun, 1993), the one Java's StrictMath uses, so both VMs agree to the last bit
-  const fdExp = (() => {
-    const halF = [0.5, -0.5], huge = 1.0e+300, twom1000 = 9.33263618503218878990e-302;
-    const oT = 7.09782712893383973096e+02, uT = -7.45133219101941108420e+02;
-    const ln2HI = [6.93147180369123816490e-01, -6.93147180369123816490e-01], ln2LO = [1.90821492927058770002e-10, -1.90821492927058770002e-10];
-    const invln2 = 1.44269504088896338700e+00, P1 = 1.66666666666666019037e-01, P2 = -2.77777777770155933842e-03,
-      P3 = 6.61375632143793436117e-05, P4 = -1.65339022054652515390e-06, P5 = 4.13813679705723846039e-08;
-    const dv = new DataView(new ArrayBuffer(8));
-    const hiOf = v => { dv.setFloat64(0, v); return dv.getInt32(0); };
-    const loOf = v => { dv.setFloat64(0, v); return dv.getUint32(4); };
-    const addHi = (v, k) => { dv.setFloat64(0, v); dv.setInt32(0, (dv.getInt32(0) + k) | 0); return dv.getFloat64(0); };
-    return x => {
-      let hi = 0, lo = 0, k = 0;
-      let hx = hiOf(x);
-      const xsb = (hx >>> 31) & 1;
-      hx &= 0x7fffffff;
-      if (hx >= 0x40862E42) {
-        if (hx >= 0x7ff00000) {
-          if (((hx & 0xfffff) | loOf(x)) !== 0) return x + x;
-          return xsb === 0 ? x : 0.0;
-        }
-        if (x > oT) return huge * huge;
-        if (x < uT) return twom1000 * twom1000;
-      }
-      if (hx > 0x3fd62e42) {
-        if (hx < 0x3FF0A2B2) { hi = x - ln2HI[xsb]; lo = ln2LO[xsb]; k = 1 - xsb - xsb; }
-        else { k = Math.trunc(invln2 * x + halF[xsb]) | 0; const t = k; hi = x - t * ln2HI[0]; lo = t * ln2LO[0]; }
-        x = hi - lo;
-      } else if (hx < 0x3e300000) {
-        if (huge + x > 1.0) return 1.0 + x;
-      } else k = 0;
-      const t = x * x;
-      const c = x - t * (P1 + t * (P2 + t * (P3 + t * (P4 + t * P5))));
-      if (k === 0) return 1.0 - ((x * c) / (c - 2.0) - x);
-      const y = 1.0 - ((lo - (x * c) / (2.0 - c)) - hi);
-      if (k >= -1021) return addHi(y, k << 20);
-      return addHi(y, (k + 1000) << 20) * twom1000;
-    };
-  })();
 
   function textToInt(o) {
     if (!/^[ \t\n\v\f\r]*[+-]?[0-9]+[ \t\n\v\f\r]*$/.test(o)) throw rt("ParseError", `${quote(o).slice(0, 220)} isn't a whole number`);
@@ -598,12 +779,12 @@
     "zb.count": (a, t, vm) => { vm.xwork += wordsOf(a[0]) >> 6; return popZ(a[0]); },
     "zb.len": a => bitsOf(a[0]),
     // ---- elementary functions, bit for bit the same as Java's StrictMath (fdlibm)
-    "math.log": a => Math.log(toR(a[0])),
-    "math.exp": a => fdExp(toR(a[0])),
-    "math.sin": a => Math.sin(toR(a[0])),
-    "math.cos": a => Math.cos(toR(a[0])),
-    "math.tan": a => Math.tan(toR(a[0])),
-    "math.atan": a => Math.atan(toR(a[0])),
+    "math.log": a => xLog(toR(a[0])),
+    "math.exp": a => xExp(toR(a[0])),
+    "math.sin": a => xSin(toR(a[0])),
+    "math.cos": a => xCos(toR(a[0])),
+    "math.tan": a => xTan(toR(a[0])),
+    "math.atan": a => xAtan(toR(a[0])),
     "math.atan2": a => Math.atan2(toR(a[0]), toR(a[1])),
     // ---- sums of exact lists
     "l.sumz": (a, t, vm) => { let s = 0n; for (const x of a[0]) { work1(vm, s, x); s = zres(s + x, vm); } return s; },
@@ -1377,6 +1558,46 @@
     return (jitOK = true);
   }
   const JIT_STOP = /\b(frames|frame|fn|fns|code|return)\b/;
+  // A run of simple instructions is also compiled a second way: the values they pass to each other
+  // go through JavaScript temporaries instead of the stack, and the step budget is checked once for
+  // the whole run. If the run could cross the step limit, the exact code above runs instead, one
+  // instruction at a time, so the program stops at exactly the same step. Each instruction's code
+  // is still the interpreter's own: only "take a value from the stack" and "put one on it" change.
+  const JIT_FAST_BUILTIN = /^(math\.|v\.|r\.(dek|tal|gau|dir)$|l\.len$)/;
+  function jitFastOp(body, op, code, p, pops, temp) {
+    if (op === OP.CALLB) {
+      const nm = BUILTINS[code[p + 1]];
+      if (!JIT_FAST_BUILTIN.test(nm)) return null;
+      const n = code[p + 2], args = [];
+      for (let k = 0; k < n; k++) args.unshift(pops());
+      const t = temp();
+      return { code: `at = ${p}; ${t} = BUILTIN_FNS[${code[p + 1]}]([${args.join(", ")}], ${code[p + 3]}, vm);`, push: t };
+    }
+    if (/\b(take|steps|frames|frame|fn|fns|return|this|vm|sp\b(?!\+\+))/.test(body.replace(/stack\[--sp\]|stack\[sp\+\+\]/g, ""))) return null;
+    let b = body.replace(/code\[pc \+ (\d+)\]/g, (m, k) => String(code[p + +k])).replace(/code\[pc\]/g, String(op));
+    // the jump, if any, must be the run's last instruction
+    let jump = null;
+    const jm = /(?:^|[;{}\s])pc = ([^;]+);\s*break;\s*\}?\s*$/.exec(b);
+    if (jm) { jump = jm[1].replace(/\bpc\b/g, String(p)); b = b.slice(0, jm.index + (jm[0].startsWith("pc") ? 0 : 1)); }
+    else {
+      const len = ARITY[op] + 1, end = `pc += ${len}; break;`, at = b.lastIndexOf(end);
+      if (at < 0 || !/^\s*\}?\s*$/.test(b.slice(at + end.length))) return null;
+      b = b.slice(0, at) + b.slice(at + end.length);
+    }
+    if (/\bpc\b/.test(b)) return null;
+    // a value put on the stack becomes a temporary; one taken off is the latest temporary
+    let push = null;
+    b = b.replace(/\{ sv = ([^;]+); stack\[sp\+\+\] = sv; \}/g, (m, e) => { if (push) return m; push = temp(); return `${push} = ${e};`; });
+    if (/stack\[sp\+\+\]/.test(b)) return null;
+    // stack[--sp] is evaluated left to right in the interpreter's code, so the pops are named in that order
+    const names = [];
+    const count = (b.match(/stack\[--sp\]/g) || []).length;
+    for (let k = 0; k < count; k++) names.push(pops());
+    let k = 0;
+    b = b.replace(/stack\[--sp\]/g, () => names[k++]);
+    return { code: `at = ${p}; ${b.trim()}`, push, jump };
+  }
+
   // V8 only optimises functions up to a certain size, so a long function is cut into regions of
   // JIT_REGION instructions, each its own JavaScript function; a jump to another region goes there
   const JIT_REGION = 120;
@@ -1385,35 +1606,70 @@
     const code = fn.code, pcs = [], ix = new Int32Array(code.length + 1).fill(-1), rix = new Int32Array(code.length + 1).fill(-1);
     // instructions are numbered 0, 1, 2, ... so that each region's switch is a dense jump table
     for (let p = 0; p < code.length; p += ARITY[code[p]] + 1) { ix[p] = pcs.length; rix[p] = Math.floor(pcs.length / JIT_REGION); pcs.push(p); }
+    // where runs start: the first instruction, every jump target, and every instruction after a jump
+    const lead = new Uint8Array(code.length + 1);
+    lead[0] = 1;
+    for (const p of pcs) {
+      const body = jitCases[code[p]];
+      if (body === undefined) { lead[p] = 1; lead[p + ARITY[code[p]] + 1] = 1; continue; }
+      const re = /pc = [^;]*/g; let m;
+      while ((m = re.exec(body))) {
+        for (const t of m[0].matchAll(/code\[pc \+ (\d+)\]/g)) lead[code[p + +t[1]]] = 1;
+        lead[p + ARITY[code[p]] + 1] = 1;
+      }
+    }
+    // the fast code for the run that starts at p, or "" if there is none worth making
+    const offs = new Int32Array(code.length + 1);
+    const fastRun = p0 => {
+      let n = 0, depth = 0, out = [], sym = [], decl = [], len = 0, p = p0, jump = null;
+      const temp = () => { const t = "t" + n++; decl.push(t); return t; };
+      const pops = () => sym.length ? sym.pop() : (() => { const t = temp(); out.push(`${t} = stack[--sp];`); depth++; return t; })();
+      while (p < code.length && (p === p0 || !lead[p])) {
+        const op = code[p], body = jitCases[op];
+        if (body === undefined) break;
+        const save = [out.length, sym.slice(), decl.length, n];
+        const r = jitFastOp(body, op, code, p, pops, temp);
+        if (!r) { out.length = save[0]; sym = save[1]; decl.length = save[2]; n = save[3]; break; }
+        out.push(r.code);
+        if (r.push) sym.push(r.push);
+        len++; offs[p] = len;
+        p += ARITY[op] + 1;
+        if (r.jump) { jump = r.jump; break; }
+      }
+      if (len < 3) return "";
+      const flush = sym.map(t => `stack[sp++] = ${t};`).join(" ");
+      return `if (steps + ${len} <= limit) { base = steps; steps += ${len}; let ${decl.join(", ")}; ${out.join(" ")} ${flush} base = -1; pc = ${jump === null ? p : jump}; break; }`;
+    };
     const parts = [];
     for (let r0 = 0; r0 < pcs.length; r0 += JIT_REGION) {
       const cases = [];
       for (const p of pcs.slice(r0, r0 + JIT_REGION)) {
         const op = code[p], len = ARITY[op] + 1;
+        const fast = lead[p] ? fastRun(p) : "";
         let body = jitCases[op];
         if (body !== undefined) {
           body = body.replace(/code\[pc \+ (\d+)\]/g, (m, k) => String(code[p + +k])).replace(/code\[pc\]/g, String(op)).replace(/\bthis(?=\.[A-Za-z_]|\))/g, "vm")
             .replace(/\btake\(([^()]*)\)/g, (m, n) => `(sp -= (${n}), stack.slice(sp, sp + (${n})))`);
           if (JIT_STOP.test(body)) body = undefined;
         }
-        if (body === undefined) { cases.push(`case ${ix[p]}: st.pc = ${p}; st.sp = sp; st.steps = steps; st.go = 0; return;`); continue; }
+        if (body === undefined) { cases.push(`case ${ix[p]}: ${fast} st.pc = ${p}; st.sp = sp; st.steps = steps; st.go = 0; return;`); continue; }
         // the instruction's last "pc += len; break;" falls through to the next instruction instead
         const end = `pc += ${len}; break;`, at = body.lastIndexOf(end);
         if (at >= 0 && /^\s*\}?\s*$/.test(body.slice(at + end.length))) body = body.slice(0, at) + `pc += ${len};` + body.slice(at + end.length);
-        cases.push(`case ${ix[p]}: { at = ${p}; if (++steps > limit) bad("StepLimit", \`stopped after \${limit.toLocaleString("en")} steps\`); ${body.trim()}\n }`);
+        cases.push(`case ${ix[p]}: ${fast} { at = ${p}; if (++steps > limit) bad("StepLimit", \`stopped after \${limit.toLocaleString("en")} steps\`); ${body.trim()}\n }`);
       }
       // pc is outside this region (a jump, or the region's end): the caller goes on from there
-      const src = `(function (IX, R) { return function jitted(st, vm) {
+      const src = `(function (IX, OFF) { return function jitted(st, vm) {
         const stack = st.stack, locals = st.locals, consts = vm.consts, types = vm.types, out = vm.out, limit = st.limit, bad = st.bad;
-        let sp = st.sp, steps = st.steps, pc = st.pc, at = pc, sv;
+        let sp = st.sp, steps = st.steps, pc = st.pc, at = pc, sv, base = -1;
         try {
           for (;;) switch (IX[pc]) {
             ${cases.join("\n            ")}
             default: st.pc = pc; st.sp = sp; st.steps = steps; st.go = 1; return;
           }
-        } catch (e) { st.at = at; st.sp = sp; st.steps = steps; throw e; }
+        } catch (e) { if (base >= 0) steps = base + OFF[at]; st.at = at; st.sp = sp; st.steps = steps; throw e; }
       }; })`;
-      try { parts.push(jitEval(src)(ix)); }
+      try { parts.push(jitEval(src)(ix, offs)); }
       catch (e) { if (typeof process !== "undefined" && process.env.INDIGENT_JIT_DEBUG) console.error("fast path: " + fn.name + ": " + e.message); return null; }
     }
     return { parts, rix };
@@ -1624,7 +1880,7 @@
     const fs = require("fs"), path = require("path");
     useCompiler(JSON.parse(fs.readFileSync(path.join(__dirname, "compiler.seed"), "utf8")));
     const [cmd, file, ...rest] = process.argv.slice(2);
-    const usage = "Usage: node indigent.js run|build|dis|verify|reproduce file.ind|file.seed [input text] [-o out.seed] [--max-steps N] [--allow input] [--scene frames.jsonl] [--raw-output]";
+    const usage = "Usage: node indigent.js run|build|dis|verify|reproduce file.ind|file.seed [input text] [-o out.seed] [--max-steps N] [--allow input] [--scene frames.jsonl] [--no-fast] [--raw-output]";
     if (!cmd || !file) { console.error(usage); process.exit(2); }
     const raw = fs.readFileSync(file, "utf8");
     // the seed exactly as a file holds it: the file itself, or what the compiler writes for a source file
@@ -1642,6 +1898,9 @@
     const maxSteps = mi >= 0 ? +rest.splice(mi, 2)[1] : undefined;
     const ai = rest.indexOf("--allow");
     const allowed = ai >= 0 ? rest.splice(ai, 2)[1].split(",") : [];
+    // --no-fast runs every instruction in the interpreter, without the fast path
+    const nf = rest.indexOf("--no-fast");
+    if (nf >= 0) rest.splice(nf, 1);
     const si = rest.indexOf("--scene");
     const sceneFile = si >= 0 ? rest.splice(si, 2)[1] : null;
     const ri = rest.indexOf("--raw-output");
@@ -1653,7 +1912,7 @@
       // with --scene, every frame the program draws is one line of JSON in that file
       let sfd = null;
       const draw = sceneFile ? line => { if (sfd === null) sfd = fs.openSync(sceneFile, "w"); fs.writeSync(sfd, line + "\n"); } : null;
-      const r = runSeed(getSeed(), s => process.stdout.write(rawOut ? s : safeText(s)), { input, maxSteps, grant, draw });
+      const r = runSeed(getSeed(), s => process.stdout.write(rawOut ? s : safeText(s)), { input, maxSteps, grant, draw, jit: nf < 0 });
       if (sfd !== null) fs.closeSync(sfd);
       if (r.phase === "grant") r.hint = r.missing && r.missing.includes("draw") ? " — on the command line, add --scene frames.jsonl to save what it draws" : " — on the command line, give input text after the file name, or add --allow input";
       if (!r.ok) { console.error(errorText(r)); process.exitCode = 1; }

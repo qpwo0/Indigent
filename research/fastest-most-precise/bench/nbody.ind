@@ -1,0 +1,53 @@
+~ The Benchmarks Game n-body: the outer planets, n steps of 0.01, energy before and after.
+ven SM : 4.0 * nu.pi * nu.pi
+ven DPY : 365.24
+sil x [dek] : [0.0, 4.84143144246472090, 8.34336671824457987, 12.8943695621391310, 15.3796971148509165]
+sil y [dek] : [0.0, -1.16032004402742839, 4.12479856412430479, -15.1111514016986312, -25.9193146099879641]
+sil z [dek] : [0.0, -0.103622044471123109, -0.403523417114321381, -0.223307578892655734, 0.179258772950371181]
+sil vx [dek] : [0.0, 1.66007664274403694e-03 * DPY, -2.76742510726862411e-03 * DPY, 2.96460137564761618e-03 * DPY, 2.68067772490389322e-03 * DPY]
+sil vy [dek] : [0.0, 7.69901118419740425e-03 * DPY, 4.99852801234917238e-03 * DPY, 2.37847173959480950e-03 * DPY, 1.62824170038242295e-03 * DPY]
+sil vz [dek] : [0.0, -6.90460016972063023e-05 * DPY, 2.30417297573763929e-05 * DPY, -2.96589568540237556e-05 * DPY, -9.51592254519715870e-05 * DPY]
+ven m [dek] : [SM, 9.54791938424326609e-04 * SM, 2.85885980666130812e-04 * SM, 4.36624404335156298e-05 * SM, 5.15138902046611451e-05 * SM]
+
+olo energy(x [dek], y [dek], z [dek], vx [dek], vy [dek], vz [dek], m [dek]) ru dek
+    sil e : 0.0
+    pas i ov 0 tai 5
+        e : e + 0.5 * m[i] * (vx[i] * vx[i] + vy[i] * vy[i] + vz[i] * vz[i])
+        pas j ov i + 1 tai 5
+            ven dx : x[i] - x[j]
+            ven dy : y[i] - y[j]
+            ven dz : z[i] - z[j]
+            e : e - m[i] * m[j] / nu.kar(dx * dx + dy * dy + dz * dz)
+    tem e
+
+sil px : 0.0
+sil py : 0.0
+sil pz : 0.0
+pas i ov 0 tai 5
+    px : px + vx[i] * m[i]
+    py : py + vy[i] * m[i]
+    pz : pz + vz[i] * m[i]
+vx[0] : 0.0 - px / SM
+vy[0] : 0.0 - py / SM
+vz[0] : 0.0 - pz / SM
+kan energy(x, y, z, vx, vy, vz, m)
+ven n : kiri() tu tal
+pas s ov 0 tai n
+    pas i ov 0 tai 5
+        pas j ov i + 1 tai 5
+            ven dx : x[i] - x[j]
+            ven dy : y[i] - y[j]
+            ven dz : z[i] - z[j]
+            ven d2 : dx * dx + dy * dy + dz * dz
+            ven mag : 0.01 / (d2 * nu.kar(d2))
+            vx[i] : vx[i] - dx * m[j] * mag
+            vy[i] : vy[i] - dy * m[j] * mag
+            vz[i] : vz[i] - dz * m[j] * mag
+            vx[j] : vx[j] + dx * m[i] * mag
+            vy[j] : vy[j] + dy * m[i] * mag
+            vz[j] : vz[j] + dz * m[i] * mag
+    pas i ov 0 tai 5
+        x[i] : x[i] + 0.01 * vx[i]
+        y[i] : y[i] + 0.01 * vy[i]
+        z[i] : z[i] + 0.01 * vz[i]
+kan energy(x, y, z, vx, vy, vz, m)

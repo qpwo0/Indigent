@@ -1,0 +1,50 @@
+{
+ "exp": {
+  "n": 100000,
+  "indigent_max": 0.4999898918514293,
+  "indigent_wrong_rounding": 0,
+  "glibc_max": 0.5032850943625562,
+  "glibc_wrong_rounding": 53,
+  "indigent_worst_input": "4.235365601804799e-08"
+ },
+ "log": {
+  "n": 100000,
+  "indigent_max": 0.49999999999999994,
+  "indigent_wrong_rounding": 0,
+  "glibc_max": 0.500425080781094,
+  "glibc_wrong_rounding": 1,
+  "indigent_worst_input": "0.9999999999999998"
+ },
+ "sin": {
+  "n": 100000,
+  "indigent_max": 0.4999991390617395,
+  "indigent_wrong_rounding": 0,
+  "glibc_max": 0.5101591806500769,
+  "glibc_wrong_rounding": 93,
+  "indigent_worst_input": "1.6151173648591097"
+ },
+ "cos": {
+  "n": 100000,
+  "indigent_max": 0.4999980933514999,
+  "indigent_wrong_rounding": 0,
+  "glibc_max": 0.5131816489204472,
+  "glibc_wrong_rounding": 80,
+  "indigent_worst_input": "3.0613943295449975e+131"
+ },
+ "tan": {
+  "n": 100000,
+  "indigent_max": 0.4999833950886327,
+  "indigent_wrong_rounding": 0,
+  "glibc_max": 0.5338629695707686,
+  "glibc_wrong_rounding": 153,
+  "indigent_worst_input": "-9.473558725421176"
+ },
+ "atan": {
+  "n": 100000,
+  "indigent_max": 0.499983025843375,
+  "indigent_wrong_rounding": 0,
+  "glibc_max": 0.507228732222431,
+  "glibc_wrong_rounding": 10,
+  "indigent_worst_input": "-144806665393.86093"
+ }
+}

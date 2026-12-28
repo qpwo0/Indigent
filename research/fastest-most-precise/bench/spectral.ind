@@ -1,0 +1,29 @@
+~ The Benchmarks Game spectral norm.
+olo a(i tal, j tal) ru dek : 1.0 / (((i + j) * (i + j + 1) / 2 + i + 1) tu dek)
+olo av(n tal, v [dek], o [dek])
+    pas i ov 0 tai n
+        sil s : 0.0
+        pas j ov 0 tai n
+            s : s + a(i, j) * v[j]
+        o[i] : s
+olo atv(n tal, v [dek], o [dek])
+    pas i ov 0 tai n
+        sil s : 0.0
+        pas j ov 0 tai n
+            s : s + a(j, i) * v[j]
+        o[i] : s
+ven n : kiri() tu tal
+ven u [dek] : pila(n, 1.0)
+ven v [dek] : pila(n, 0.0)
+ven t [dek] : pila(n, 0.0)
+pas k ov 0 tai 10
+    av(n, u, t)
+    atv(n, t, v)
+    av(n, v, t)
+    atv(n, t, u)
+sil vbv : 0.0
+sil vv : 0.0
+pas i ov 0 tai n
+    vbv : vbv + u[i] * v[i]
+    vv : vv + v[i] * v[i]
+kan nu.kar(vbv / vv)

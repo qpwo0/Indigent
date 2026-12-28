@@ -1405,6 +1405,228 @@ public final class IndigentVM {
     return neg ? -v : v;
   }
   // the exact fraction a dek holds
+  // ===================================================================== correctly rounded functions
+  // The same method as the JavaScript VM: an interval of whole numbers over 2^P that surely holds
+  // the true value, made again with twice the precision until both ends round to the same double.
+  // That double is the unique correctly rounded result, so both VMs give the same bits.
+  static final int CR_MAXP = 4096;
+  static final BigInteger B4 = BigInteger.valueOf(4);
+  static BigInteger fdivB(BigInteger a, BigInteger b) {
+    BigInteger[] qr = a.divideAndRemainder(b);
+    return (qr[1].signum() != 0 && (a.signum() < 0) != (b.signum() < 0)) ? qr[0].subtract(BigInteger.ONE) : qr[0];
+  }
+  static BigInteger cdivB(BigInteger a, BigInteger b) { return fdivB(a.negate(), b).negate(); }
+  static BigInteger shF(BigInteger a, int k) { return a.shiftRight(k); }
+  static BigInteger shC(BigInteger a, int k) { return a.negate().shiftRight(k).negate(); }
+  static BigInteger[] iv(BigInteger a, BigInteger b) { return new BigInteger[] { a, b }; }
+  static BigInteger[] iAdd(BigInteger[] A, BigInteger[] B) { return iv(A[0].add(B[0]), A[1].add(B[1])); }
+  static BigInteger[] iSub(BigInteger[] A, BigInteger[] B) { return iv(A[0].subtract(B[1]), A[1].subtract(B[0])); }
+  static BigInteger[] iNeg(BigInteger[] A) { return iv(A[1].negate(), A[0].negate()); }
+  static BigInteger[] iMul(BigInteger[] A, BigInteger[] B, int P) {
+    BigInteger[] c = { A[0].multiply(B[0]), A[0].multiply(B[1]), A[1].multiply(B[0]), A[1].multiply(B[1]) };
+    BigInteger lo = c[0], hi = c[0];
+    for (BigInteger v : c) { if (v.compareTo(lo) < 0) lo = v; if (v.compareTo(hi) > 0) hi = v; }
+    return iv(shF(lo, P), shC(hi, P));
+  }
+  static BigInteger[] iDivN(BigInteger[] A, long k) { BigInteger K = BigInteger.valueOf(k); return iv(fdivB(A[0], K), cdivB(A[1], K)); }
+  static BigInteger[] iDiv(BigInteger[] A, BigInteger[] B, int P) {
+    BigInteger lo = null, hi = null;
+    for (BigInteger a : A) for (BigInteger b : B) {
+      BigInteger l = fdivB(a.shiftLeft(P), b), h = cdivB(a.shiftLeft(P), b);
+      if (lo == null || l.compareTo(lo) < 0) lo = l;
+      if (hi == null || h.compareTo(hi) > 0) hi = h;
+    }
+    return iv(lo, hi);
+  }
+  static BigInteger[] iRat(BigInteger n, BigInteger d, int P) { return iv(fdivB(n.shiftLeft(P), d), cdivB(n.shiftLeft(P), d)); }
+  static BigInteger iAbsMax(BigInteger[] A) { BigInteger a = A[0].abs(), b = A[1].abs(); return a.compareTo(b) > 0 ? a : b; }
+  static BigInteger[] iWiden(BigInteger[] A, BigInteger t) { return iv(A[0].subtract(t), A[1].add(t)); }
+  static BigInteger isqB(BigInteger n) {
+    if (n.signum() <= 0) return BigInteger.ZERO;
+    BigInteger x = BigInteger.ONE.shiftLeft((n.bitLength() + 1) >> 1);
+    for (;;) { BigInteger y = x.add(n.divide(x)).shiftRight(1); if (y.compareTo(x) >= 0) return x; x = y; }
+  }
+  static BigInteger[] iSqrt(BigInteger[] A, int P) {
+    BigInteger lo = isqB(A[0].shiftLeft(P)), h0 = isqB(A[1].shiftLeft(P));
+    return iv(lo, h0.multiply(h0).equals(A[1].shiftLeft(P)) ? h0 : h0.add(BigInteger.ONE));
+  }
+  static boolean small4(BigInteger m) { return m.compareTo(B4) < 0; }
+  static BigInteger[] atanSeries(BigInteger[] T, int P) {
+    BigInteger[] T2 = iMul(T, T, P), term = T, sum = T;
+    for (int j = 1; ; j++) {
+      term = iNeg(iMul(term, T2, P));
+      sum = iAdd(sum, iDivN(term, 2L * j + 1));
+      BigInteger m = iAbsMax(term);
+      if (small4(m)) return iWiden(sum, m.add(BigInteger.valueOf(2L * j + 4)));
+    }
+  }
+  static BigInteger[] crPi = null, crLn2 = null;
+  static int crPiP = 0, crLn2P = 0;
+  static synchronized BigInteger[] piAt(int P) {
+    if (crPiP < P) {
+      int Q = P + 16;
+      BigInteger[] four = iv(B4.shiftLeft(Q), B4.shiftLeft(Q));
+      BigInteger[] a = iMul(four, atanSeries(iRat(BigInteger.ONE, BigInteger.valueOf(5), Q), Q), Q);
+      BigInteger[] b = atanSeries(iRat(BigInteger.ONE, BigInteger.valueOf(239), Q), Q);
+      crPi = iSub(iMul(four, a, Q), iMul(four, b, Q)); crPiP = Q;
+    }
+    return iv(shF(crPi[0], crPiP - P), shC(crPi[1], crPiP - P));
+  }
+  static synchronized BigInteger[] ln2At(int P) {
+    if (crLn2P < P) {
+      int Q = P + 16;
+      BigInteger[] z = iRat(BigInteger.ONE, BigInteger.valueOf(3), Q), z2 = iMul(z, z, Q), term = z, sum = z;
+      for (int j = 1; ; j++) {
+        term = iMul(term, z2, Q);
+        sum = iAdd(sum, iDivN(term, 2L * j + 1));
+        BigInteger m = iAbsMax(term);
+        if (small4(m)) { sum = iWiden(sum, m.add(B4)); break; }
+      }
+      crLn2 = iv(sum[0].shiftLeft(1), sum[1].shiftLeft(1)); crLn2P = Q;
+    }
+    return iv(shF(crLn2[0], crLn2P - P), shC(crLn2[1], crLn2P - P));
+  }
+  static double crRd(BigInteger n, int sc) { return sc >= 0 ? toDek(n, BigInteger.ONE.shiftLeft(sc)) : toDek(n.shiftLeft(-sc), BigInteger.ONE); }
+  interface CrMake { Object[] make(int P); }   // { interval, P, k } or { null, P, k }
+  static double crDecide(CrMake mk, int P0) {
+    Object[] last = null;
+    for (int P = P0; P <= CR_MAXP; P *= 2) {
+      Object[] r = mk.make(P);
+      if (r[0] == null) continue;
+      BigInteger[] A = (BigInteger[]) r[0];
+      int sc = (Integer) r[1] - (Integer) r[2];
+      double lo = crRd(A[0], sc), hi = crRd(A[1], sc);
+      if (Double.doubleToRawLongBits(lo) == Double.doubleToRawLongBits(hi)) return lo;
+      last = r;
+    }
+    BigInteger[] A = (BigInteger[]) last[0];
+    return crRd(A[0].add(A[1]).shiftRight(1), (Integer) last[1] - (Integer) last[2]);
+  }
+  static int tinyLead(BigInteger n, BigInteger d) { return Math.max(0, bitsOf(d) - bitsOf(n)); }
+  static double xExp(double x) {
+    if (Double.isNaN(x)) return x;
+    if (Double.isInfinite(x)) return x > 0 ? x : 0;
+    if (x == 0) return 1;
+    if (x > 709.8) return Double.POSITIVE_INFINITY;
+    if (x < -745.2) return 0;
+    BigInteger[] nd = dekParts(x);
+    final long k = Math.round(x / 0.6931471805599453);
+    try {
+      return crDecide(P -> {
+        BigInteger[] X = iRat(nd[0], nd[1], P), L = ln2At(P + 12);
+        BigInteger K = BigInteger.valueOf(k);
+        BigInteger[] KL = k >= 0 ? iv(K.multiply(L[0]), K.multiply(L[1])) : iv(K.multiply(L[1]), K.multiply(L[0]));
+        BigInteger[] R = iSub(X, iv(shF(KL[0], 12), shC(KL[1], 12)));
+        BigInteger one = BigInteger.ONE.shiftLeft(P);
+        BigInteger[] term = iv(one, one), sum = iv(one, one);
+        for (int j = 1; ; j++) {
+          term = iDivN(iMul(term, R, P), j);
+          sum = iAdd(sum, term);
+          BigInteger m = iAbsMax(term);
+          if (small4(m)) { sum = iWiden(sum, m.add(BigInteger.valueOf(j + 4L))); break; }
+        }
+        return new Object[] { sum, P, (int) k };
+      }, 128);
+    } catch (IndigentError e) { if ("OverflowError".equals(e.kind)) return Double.POSITIVE_INFINITY; throw e; }
+  }
+  static double xLog(double x) {
+    if (Double.isNaN(x) || x < 0) return Double.NaN;
+    if (x == 0) return Double.NEGATIVE_INFINITY;
+    if (Double.isInfinite(x)) return x;
+    if (x == 1) return 0;
+    BigInteger[] nd = dekParts(x);
+    BigInteger n = nd[0], d = nd[1];
+    int e0 = bitsOf(n) - bitsOf(d);
+    BigInteger N = e0 >= 0 ? n : n.shiftLeft(-e0), D = e0 >= 0 ? d.shiftLeft(e0) : d;
+    if (N.multiply(N).shiftLeft(1).compareTo(D.multiply(D)) < 0) { e0 -= 1; N = N.shiftLeft(1); }
+    else if (N.multiply(N).compareTo(D.multiply(D).shiftLeft(1)) > 0) { e0 += 1; D = D.shiftLeft(1); }
+    final int e = e0;
+    final BigInteger zn = N.subtract(D), zd = N.add(D);
+    int lead = zn.signum() == 0 ? 0 : Math.max(0, bitsOf(zd) - bitsOf(zn));
+    return crDecide(P -> {
+      BigInteger[] Z = iRat(zn, zd, P), Z2 = iMul(Z, Z, P), term = Z, sum = Z;
+      for (int j = 1; ; j++) {
+        term = iMul(term, Z2, P);
+        sum = iAdd(sum, iDivN(term, 2L * j + 1));
+        BigInteger m = iAbsMax(term);
+        if (small4(m)) { sum = iWiden(sum, m.add(BigInteger.valueOf(j + 4L))); break; }
+      }
+      BigInteger[] r = iv(sum[0].shiftLeft(1), sum[1].shiftLeft(1));
+      if (e != 0) {
+        BigInteger[] L = ln2At(P); BigInteger E = BigInteger.valueOf(e);
+        r = iAdd(r, e > 0 ? iv(L[0].multiply(E), L[1].multiply(E)) : iv(L[1].multiply(E), L[0].multiply(E)));
+      }
+      return new Object[] { r, P, 0 };
+    }, 128 + (e == 0 ? lead : 0));
+  }
+  // sin and cos of x = n/d together
+  static BigInteger[][] sinCos(BigInteger n, BigInteger d, int P) {
+    int mag = Math.max(0, bitsOf(n) - bitsOf(d));
+    int Q = P + mag + 8;
+    BigInteger[] pi = piAt(Q), half = iv(pi[0].shiftRight(1), pi[1].negate().shiftRight(1).negate());
+    BigInteger[] X = iRat(n, d, Q);
+    BigInteger k = fdivB(X[0].shiftLeft(1).add(half[0]), half[0].shiftLeft(1));
+    BigInteger[] KH = k.signum() >= 0 ? iv(k.multiply(half[0]), k.multiply(half[1])) : iv(k.multiply(half[1]), k.multiply(half[0]));
+    BigInteger[] R = iSub(X, KH);
+    R = iv(shF(R[0], Q - P), shC(R[1], Q - P));
+    BigInteger one = BigInteger.ONE.shiftLeft(P);
+    BigInteger[] R2 = iMul(R, R, P), ts = R, s = R, tc = iv(one, one), c = iv(one, one);
+    for (int j = 1; ; j++) {
+      tc = iNeg(iDivN(iMul(tc, R2, P), (2L * j - 1) * (2L * j)));
+      ts = iNeg(iDivN(iMul(ts, R2, P), (2L * j) * (2L * j + 1)));
+      c = iAdd(c, tc); s = iAdd(s, ts);
+      BigInteger mc = iAbsMax(tc), ms = iAbsMax(ts), m = mc.compareTo(ms) > 0 ? mc : ms;
+      if (small4(m)) { BigInteger w = m.add(BigInteger.valueOf(j + 4L)); s = iWiden(s, w); c = iWiden(c, w); break; }
+    }
+    int q = k.mod(B4).intValue();
+    return q == 0 ? new BigInteger[][] { s, c } : q == 1 ? new BigInteger[][] { c, iNeg(s) } : q == 2 ? new BigInteger[][] { iNeg(s), iNeg(c) } : new BigInteger[][] { iNeg(c), s };
+  }
+  static double xSin(double x) {
+    if (Double.isNaN(x) || Double.isInfinite(x)) return Double.NaN;
+    if (x == 0) return x;
+    BigInteger[] nd = dekParts(x);
+    return crDecide(P -> new Object[] { sinCos(nd[0], nd[1], P)[0], P, 0 }, 128 + tinyLead(nd[0], nd[1]));
+  }
+  static double xCos(double x) {
+    if (Double.isNaN(x) || Double.isInfinite(x)) return Double.NaN;
+    if (x == 0) return 1;
+    BigInteger[] nd = dekParts(x);
+    return crDecide(P -> new Object[] { sinCos(nd[0], nd[1], P)[1], P, 0 }, 128);
+  }
+  static double xTan(double x) {
+    if (Double.isNaN(x) || Double.isInfinite(x)) return Double.NaN;
+    if (x == 0) return x;
+    BigInteger[] nd = dekParts(x);
+    return crDecide(P -> {
+      BigInteger[][] sc = sinCos(nd[0], nd[1], P);
+      if (sc[1][0].signum() <= 0 && sc[1][1].signum() >= 0) return new Object[] { null, P, 0 };
+      return new Object[] { iDiv(sc[0], sc[1], P), P, 0 };
+    }, 128 + tinyLead(nd[0], nd[1]));
+  }
+  static double xAtan(double x) {
+    if (Double.isNaN(x)) return x;
+    if (x == 0) return x;
+    final boolean neg = x < 0;
+    final double ax = Math.abs(x);
+    BigInteger n0 = BigInteger.ONE, d0 = BigInteger.ONE;
+    if (!Double.isInfinite(ax)) { BigInteger[] nd = dekParts(ax); n0 = nd[0]; d0 = nd[1]; }
+    final BigInteger n = n0, d = d0;
+    final boolean big = ax > 1;
+    return crDecide(P -> {
+      int G = P + 8;
+      BigInteger[] T = Double.isInfinite(ax) ? iv(BigInteger.ZERO, BigInteger.ZERO) : big ? iRat(d, n, G) : iRat(n, d, G);
+      BigInteger one = BigInteger.ONE.shiftLeft(G);
+      for (int h = 0; h < 2; h++) {
+        BigInteger[] S = iSqrt(iAdd(iv(one, one), iMul(T, T, G)), G);
+        T = iDiv(T, iAdd(iv(one, one), S), G);
+      }
+      BigInteger[] A = atanSeries(T, G);
+      A = iv(A[0].shiftLeft(2), A[1].shiftLeft(2));
+      if (big) { BigInteger[] pi = piAt(G); A = iSub(iv(pi[0].shiftRight(1), pi[1].negate().shiftRight(1).negate()), A); }
+      if (neg) A = iNeg(A);
+      return new Object[] { iv(shF(A[0], 8), shC(A[1], 8)), P, 0 };
+    }, 128 + (big ? 0 : tinyLead(n, d)));
+  }
   static BigInteger[] dekParts(double x) {
     if (Double.isNaN(x) || Double.isInfinite(x)) throw rt("ArgumentError", fmtDouble(x) + " isn't a number with an exact value");
     long u = Double.doubleToRawLongBits(x);
@@ -1538,12 +1760,12 @@ public final class IndigentVM {
       case "zb.shr": { BigInteger x = (BigInteger) a[0]; long n = (Long) a[1]; if (n < 0) throw shiftBad(n); return x.shiftRight((int) Math.min(n, MAX_ZBITS + 1L)); }
       case "zb.count": { BigInteger x = (BigInteger) a[0]; xwork += wordsOf(x) >> 6; return popZ(x); }
       case "zb.len": return (long) bitsOf((BigInteger) a[0]);
-      case "math.log": return StrictMath.log(toR(a[0]));
-      case "math.exp": return StrictMath.exp(toR(a[0]));
-      case "math.sin": return StrictMath.sin(toR(a[0]));
-      case "math.cos": return StrictMath.cos(toR(a[0]));
-      case "math.tan": return StrictMath.tan(toR(a[0]));
-      case "math.atan": return StrictMath.atan(toR(a[0]));
+      case "math.log": return xLog(toR(a[0]));
+      case "math.exp": return xExp(toR(a[0]));
+      case "math.sin": return xSin(toR(a[0]));
+      case "math.cos": return xCos(toR(a[0]));
+      case "math.tan": return xTan(toR(a[0]));
+      case "math.atan": return xAtan(toR(a[0]));
       case "math.atan2": return StrictMath.atan2(toR(a[0]), toR(a[1]));
       case "l.sumz": { BigInteger s = BigInteger.ZERO; for (Object x : (List<Object>) a[0]) { work1(s, (BigInteger) x); s = zres(s.add((BigInteger) x)); } return s; }
       case "l.sumq": { Sef s = sefZ(BigInteger.ZERO); for (Object o : (List<Object>) a[0]) { Sef x = (Sef) o; s = sefOf(s.n.multiply(x.d).add(x.n.multiply(s.d)), s.d.multiply(x.d)); } return s; }
