@@ -2,7 +2,7 @@
 
 Everything this research can put into a formula, with the standing of each one. Companion to the article [Black hole light climbs slowly and falls fast](https://www.thinkingworld.org/p/black-hole-light-climbs-slowly-falls-fast/).
 
-This page has two separate parts: the black hole equations (1 to 16), and [the edge of mathematics](#the-edge-of-mathematics), a different project.
+This page has two separate parts: the black hole equations (1 to 16), and [Current edge of mathematics](#current-edge-of-mathematics), a different project.
 
 **Standing**
 
@@ -281,7 +281,7 @@ Please cite: Panagiotidis, A. (2026). Black hole light climbs slowly and falls f
 
 ---
 
-# The edge of mathematics
+# Current edge of mathematics
 
 A separate project from the black hole work above. Statements E1 to E10 were accepted by Lean 4.36.0 with Mathlib, with no gaps and only its three standard axioms. The name in brackets is the theorem in [`EdgeOfMathematics.lean`](edge-of-mathematics/EdgeOfMathematics.lean).
 

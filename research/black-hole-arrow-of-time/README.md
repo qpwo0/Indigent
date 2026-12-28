@@ -18,7 +18,7 @@ https://www.thinkingworld.org/p/black-hole-light-climbs-slowly-falls-fast/
 | Any model explains the triple products of light | No. Every model tried fails |
 
 ## Contents
-- `equations/` every equation of this research with its standing (`EQUATIONS.md`, and as `equations.pdf`), and a script that checks them. `EQUATIONS.md` also has a second, separate part, "The edge of mathematics", with its files in `equations/edge-of-mathematics/`; the PDF covers the black hole part only
+- `equations/` every equation of this research with its standing (`EQUATIONS.md`, and as `equations.pdf`), and a script that checks them. `EQUATIONS.md` also has a second, separate part, "Current edge of mathematics", with its files in `equations/edge-of-mathematics/`; the PDF covers the black hole part only
 - `lean/` machine-checked proofs (start with lean/README.md)
 - `predictions/` every prediction with its rule and its outcome, including the failures and one slip
 - `results/` result tables (CSV); `confirmation_final.csv` is the blind match

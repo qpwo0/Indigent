@@ -1,5 +1,5 @@
 /-
-The edge of mathematics: machine-checked proofs.
+Current edge of mathematics: machine-checked proofs.
 Lean 4.36.0 with Mathlib v4.36.0. Known theorems, credited in EQUATIONS.md; none is claimed as new.
 Every theorem rests only on propext, Classical.choice and Quot.sound.
 Check with:  lake env lean EdgeOfMathematics.lean
