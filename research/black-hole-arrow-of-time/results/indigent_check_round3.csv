@@ -1,0 +1,13 @@
+object,order,points,shift_s,python,indigent,same
+Aql X-1,disc then hot,8000,0.125,1805,1805,True
+Aql X-1,swapped,8000,0.125,-1775,-1775,True
+Aql X-1,disc then hot,8000,0.25,952,952,True
+Aql X-1,swapped,8000,0.25,-905,-905,True
+Aql X-1,disc then hot,8000,0.5,600,600,True
+Aql X-1,swapped,8000,0.5,-462,-462,True
+MAXI J1820+070,disc then hot,4120,0.125,5089407,5089407,True
+MAXI J1820+070,swapped,4120,0.125,-4921525,-4921525,True
+MAXI J1820+070,disc then hot,4120,0.25,8289359,8289359,True
+MAXI J1820+070,swapped,4120,0.25,-8131586,-8131586,True
+MAXI J1820+070,disc then hot,4120,0.5,11305727,11305727,True
+MAXI J1820+070,swapped,4120,0.5,-11663195,-11663195,True

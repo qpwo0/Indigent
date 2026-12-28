@@ -1,0 +1,24 @@
+~ How likely is it that so many recordings show a reversal by luck? Exact whole numbers.
+~ Input: one whole number for each recording (its arrow at 3.25 and 6.5 s, times 1000).
+~ Output: how many are above zero, how many there are, and the number of coin-toss outcomes at least as one-sided, out of 2^n.
+ven raw : kiri().sek(" ")
+sil n : 0
+sil up : 0
+sil row [tal] : [1]
+sil all : 1
+pas t ov raw
+    ven c : t.lis()
+    zo c =/= ""
+        ven v : c tu tal
+        n : n + 1
+        all : all * 2
+        zo v > 0 ka up : up + 1
+        sil nxt [tal] : [1]
+        pas i ov 1 tai n
+            nxt.pon(row[i - 1] + row[i])
+        nxt.pon(1)
+        row : nxt
+sil tail : 0
+pas i ov up tai n + 1
+    tail : tail + row[i]
+kan "above [up] of [n]; [tail] of [all]"

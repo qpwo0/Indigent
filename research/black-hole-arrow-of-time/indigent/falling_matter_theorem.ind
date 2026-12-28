@@ -1,0 +1,40 @@
+~ Exact whole-number check of the falling-matter theorem.
+~ Outer light u*(1+a), inner light v*(1+a delayed by d)*(1+b). a and b are repeating whole-number patterns.
+~ Every phase of a, every phase of b and both signs of each are tried, so nothing is random and nothing is rounded.
+~ Input: n, m, d, g, u, v, then a written three times (3n numbers), then b written three times (3m numbers). d + g must not exceed n, g must not exceed m.
+~ Output: left = sum of (light later - light now)^3 over all cases. right = the formula. They must be equal.
+ven raw : kiri().sek(" ")
+sil w [tal] : []
+pas t ov raw
+    ven c : t.lis()
+    zo c =/= "" ka w.pon(c tu tal)
+ven n : w[0]
+ven m : w[1]
+ven d : w[2]
+ven g : w[3]
+ven u : w[4]
+ven v : w[5]
+ven p : 6 + n
+ven q : 6 + 3 * n + m
+sil left : 0
+pas i ov 0 tai n
+    pas j ov 0 tai m
+        pas k ov 0 tai 4
+            sil sa : 1
+            sil sb : 1
+            zo k = 1 ka sa : 0 - 1
+            zo k = 2 ka sb : 0 - 1
+            zo k = 3 ka sa : 0 - 1
+            zo k = 3 ka sb : 0 - 1
+            ven now : u * (1 + sa * w[p + i]) + v * (1 + sa * w[p + i - d]) * (1 + sb * w[q + j])
+            ven then : u * (1 + sa * w[p + i + g]) + v * (1 + sa * w[p + i + g - d]) * (1 + sb * w[q + j + g])
+            ven e : then - now
+            left : left + e * e * e
+sil ra : 0
+pas i ov 0 tai n
+    ra : ra + w[p + i] * (w[p + i + d + g - n] - w[p + i + d - g])
+sil rb : 0
+pas j ov 0 tai m
+    rb : rb + w[q + j] * (w[q + j] - w[q + j + g])
+ven right : 24 * u * v * v * rb * ra
+kan "left [left] right [right]"

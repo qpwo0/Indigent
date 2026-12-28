@@ -1,0 +1,24 @@
+~ Exact whole-number check of the half-beat law.
+~ Light is any repeating pattern x of n whole numbers. M(g) = sum of (x later by g - x now)^3 over one beat.
+~ The law: M(n - g) = - M(g) for every gap g, and M(n/2) = 0 when n is even.
+~ Input: n, then x written twice (2n numbers).
+~ Output: the number of gaps at which the law fails, and M at half a beat.
+ven raw : kiri().sek(" ")
+sil w [tal] : []
+pas t ov raw
+    ven c : t.lis()
+    zo c =/= "" ka w.pon(c tu tal)
+ven n : w[0]
+sil bad : 0
+sil half : 0
+pas g ov 0 tai n
+    sil one : 0
+    sil two : 0
+    pas i ov 0 tai n
+        ven e : w[1 + i + g] - w[1 + i]
+        ven f : w[1 + i + n - g] - w[1 + i]
+        one : one + e * e * e
+        two : two + f * f * f
+    zo one + two =/= 0 ka bad : bad + 1
+    zo g + g = n ka half : one
+kan "bad [bad] half [half]"

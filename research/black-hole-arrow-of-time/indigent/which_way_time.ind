@@ -1,0 +1,37 @@
+~ Which way does time run? Applies a trained recogniser to one stretch of a light curve.
+~ Input: n, m lags, lags, then m*(m-1)/2 pair weights, then m single weights, then n values x.
+~ Output: score. Above zero: running forwards. Below zero: running backwards.
+ven raw : kiri().sek(" ")
+sil w [ser] : []
+pas t ov raw
+    ven u : t.lis()
+    zo u =/= "" ka w.pon(u)
+ven n : w[0] tu tal
+ven m : w[1] tu tal
+sil g [tal] : []
+pas i ov 0 tai m
+    g.pon(w[2 + i] tu tal)
+ven o : 2 + m
+ven h : o + m * (m - 1) / 2
+ven z : h + m
+sil x [dek] : []
+pas i ov 0 tai n
+    x.pon(w[z + i] tu dek)
+sil s : 0.0
+sil k : o
+pas i ov 0 tai m
+    pas j ov i + 1 tai m
+        ven a : g[i]
+        ven b : g[j]
+        sil f : 0.0
+        pas t ov 0 tai n - a - b
+            f : f + x[t] * x[t + a + b] * (x[t + a] - x[t + b])
+        s : s + (w[k] tu dek) * f / ((n - a - b) tu dek)
+        k : k + 1
+pas i ov 0 tai m
+    ven a : g[i]
+    sil f : 0.0
+    pas t ov 0 tai n - a
+        f : f + x[t] * x[t + a] * (x[t] - x[t + a])
+    s : s + (w[h + i] tu dek) * f / ((n - a) tu dek)
+kan "score [s]"

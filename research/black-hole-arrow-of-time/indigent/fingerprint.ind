@@ -1,0 +1,48 @@
+~ Exact whole-number check of the fingerprint of travel.
+~ Arrow times colour contrast = - 24 u v v times (new flicker over the gap) times (colour delay). Both sides are counted directly.
+~ Input: n, m, d, g, u, v, sx, sy, hx, hy (cool light = sx a + sy a delayed, hot light = hx a + hy a delayed), then a three times, then b three times.
+ven raw : kiri().sek(" ")
+sil w [tal] : []
+pas t ov raw
+    ven c : t.lis()
+    zo c =/= "" ka w.pon(c tu tal)
+ven n : w[0]
+ven m : w[1]
+ven d : w[2]
+ven g : w[3]
+ven u : w[4]
+ven v : w[5]
+ven sx : w[6]
+ven sy : w[7]
+ven hx : w[8]
+ven hy : w[9]
+ven p : 10 + n
+ven q : 10 + 3 * n + m
+sil left : 0
+pas i ov 0 tai n
+    pas j ov 0 tai m
+        pas k ov 0 tai 4
+            sil sa : 1
+            sil sb : 1
+            zo k = 1 ka sa : 0 - 1
+            zo k = 2 ka sb : 0 - 1
+            zo k = 3 ka sa : 0 - 1
+            zo k = 3 ka sb : 0 - 1
+            ven now : u * (1 + sa * w[p + i]) + v * (1 + sa * w[p + i - d]) * (1 + sb * w[q + j])
+            ven then : u * (1 + sa * w[p + i + g]) + v * (1 + sa * w[p + i + g - d]) * (1 + sb * w[q + j + g])
+            ven e : then - now
+            left : left + e * e * e
+~ The delay between the colours, counted directly from the two lights
+sil co : 0
+pas i ov 0 tai n
+    ven cn : sx * w[p + i] + sy * w[p + i - d]
+    ven hl : hx * w[p + i + g] + hy * w[p + i + g - d]
+    ven hn : hx * w[p + i] + hy * w[p + i - d]
+    ven cl : sx * w[p + i + g] + sy * w[p + i + g - d]
+    co : co + cn * hl - hn * cl
+sil rb : 0
+pas j ov 0 tai m
+    rb : rb + w[q + j] * (w[q + j] - w[q + j + g])
+ven one : (sx * hy - sy * hx) * left
+ven two : 0 - 24 * u * v * v * rb * co
+kan "left [one] right [two]"

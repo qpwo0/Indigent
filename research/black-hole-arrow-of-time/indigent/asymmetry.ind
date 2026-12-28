@@ -1,0 +1,29 @@
+~ Independent check of the rise/fall asymmetry of a light curve.
+~ Input: n, lag, noise variance per point, then n fluxes on an even time grid.
+~ Output: mean(d^3) / (mean(d^2) - 2 * noise)^1.5 with d = x[i + lag] - x[i].
+~ Positive: fast rise, slow fall. Negative: slow rise, fast fall.
+olo sqr(x dek) ru dek
+    sil y : x
+    zo x < 1.0 ka y : 1.0
+    sil k : 0
+    lum k < 200
+        y : 0.5 * (y + x / y)
+        k : k + 1
+    tem y
+ven raw : kiri().sek(" ")
+sil w [ser] : []
+pas t ov raw
+    ven u : t.lis()
+    zo u =/= "" ka w.pon(u)
+ven n : w[0] tu tal
+ven g : w[1] tu tal
+ven e : w[2] tu dek
+sil a : 0.0
+sil b : 0.0
+pas i ov 0 tai n - g
+    ven d : (w[3 + i + g] tu dek) - (w[3 + i] tu dek)
+    a : a + d * d * d
+    b : b + d * d
+ven m : (n - g) tu dek
+ven v : b / m - 2.0 * e
+kan "skew [(a / m) / (v * sqr(v))]"

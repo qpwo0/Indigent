@@ -1,0 +1,17 @@
+~ Which of two light curves comes first? Exact whole-number check.
+~ Input: n, L, then n counts of light A, then n counts of light B, on one even time grid.
+~ Output: sum over i of A[i] * (B[i + L] - B[i - L]). Above zero: B trails A. Below zero: B leads A.
+ven raw : kiri().sek(" ")
+sil w [ser] : []
+pas t ov raw
+    ven u : t.lis()
+    zo u =/= "" ka w.pon(u)
+ven n : w[0] tu tal
+ven g : w[1] tu tal
+sil s : 0
+pas i ov g tai n - g
+    ven a : w[2 + i] tu tal
+    ven p : w[2 + n + i + g] tu tal
+    ven q : w[2 + n + i - g] tu tal
+    s : s + a * (p - q)
+kan "order [s]"
