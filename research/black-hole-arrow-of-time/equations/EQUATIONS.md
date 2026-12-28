@@ -635,3 +635,5 @@ S(5)=47{,}176{,}870
 - `edge-of-mathematics/edge.ind`: a second check of two of them, the Jacobian determinant and the rule in E2, in Indigent, a programming language under construction by the author.
 
 The papers in the boxes were read as records, abstracts or summaries, not in full. Records are as found on 28 December 2026.
+
+\*nudge [renpf]
