@@ -265,13 +265,29 @@ The exact forms in 2 to 4 were not found in earlier literature searches. "New" o
 
 Please cite: Panagiotidis, A. (2026). Black hole light climbs slowly and falls fast: what falling matter proves, predicts and leaves open. Thinking World, 28 December 2026.
 
+<details>
+<summary><b>Sources for the black hole equations: the measure, the travelling flow, and the data</b></summary>
+
+- [Priedhorsky and others 1979](https://doi.org/10.1086/157396): time skewness of Cygnus X-1 (equation 1)
+- [Maccarone and Coppi 2002](https://doi.org/10.1046/j.1365-8711.2002.05807.x): higher order measures of the flicker (equation 1)
+- [Weiss 1975](https://doi.org/10.1017/s0021900200048804): time reversal in random processes (equation 1)
+- [Maccarone 2013](https://doi.org/10.1093/mnras/stt1546) and [Scaringi and others 2014](https://doi.org/10.1093/mnras/stu1824): slow rises and fast falls from travelling disturbances (equation 2)
+- [Arévalo and Uttley 2006](https://doi.org/10.1111/j.1365-2966.2006.09989.x): the travelling flow, simulated (equations 2 to 4)
+- [Lyubarskii 1997](https://doi.org/10.1093/mnras/292.3.679): the travelling flow (equations 2 to 4)
+- [Ingram and van der Klis 2013](https://doi.org/10.1093/mnras/stt1107): its power spectrum worked out exactly (equations 2 to 4)
+- [NICER and RXTE recordings, NASA HEASARC](https://heasarc.gsfc.nasa.gov/): the measured and fitted equations (7, 10 to 13 and 16)
+
+</details>
+
 ---
 
 # The edge of mathematics
 
-A separate project from the black hole work above. Every mathematical statement in this part was accepted by Lean 4.36.0 with Mathlib, with no gaps and only its three standard axioms. The name in brackets is the theorem in [`EdgeOfMathematics.lean`](edge-of-mathematics/EdgeOfMathematics.lean).
+A separate project from the black hole work above. Statements E1 to E10 were accepted by Lean 4.36.0 with Mathlib, with no gaps and only its three standard axioms. The name in brackets is the theorem in [`EdgeOfMathematics.lean`](edge-of-mathematics/EdgeOfMathematics.lean).
 
 These are known theorems, credited in the fold-out boxes. None is claimed as new. Each label says what is inside.
+
+What was not run through Lean stands apart, in [Not checked by Lean](#not-checked-by-lean).
 
 ## E1. The Jacobian conjecture is false in three dimensions
 
@@ -293,9 +309,9 @@ Two cases where such a collision cannot happen, over any field of characteristic
 - Degree at most 2, any dimension: if the derivative never sends a nonzero vector to zero, no two points collide. (`quadratic_injective`)
 
 <details>
-<summary><b>Sources for E1: who found the counterexample, and the degree 2 theorem</b></summary>
+<summary><b>Sources for E1: who found the counterexample, where the formula is from, and the degree 2 theorem</b></summary>
 
-- [Gao 2026](https://doi.org/10.48550/arXiv.2608.00222): account of Alpöge's counterexample of 19 July 2026, found with Claude
+- Levent Alpöge, announced 19 July 2026, found with Claude; account in [Gao 2026](https://doi.org/10.48550/arXiv.2608.00222)
 - [A 2026 paper that quotes the formula](https://arxiv.org/pdf/2608.19069), from which it was copied
 - [Wang 1980](https://doi.org/10.1016/0021-8693%2880%2990233-1): maps of degree at most 2
 
@@ -312,9 +328,11 @@ h_1\cdot\varphi_2\equiv\text{number of nonzero }h_i\pmod 2
 (`parity`). From this, the equations for a cover always have a solution (`system_solvable`). So every edge can be given exactly two of eight labels, with each label occurring an even number of times at every vertex (`cycle_double_cover`).
 
 <details>
-<summary><b>Source for E2: the argument that was formalised here</b></summary>
+<summary><b>Sources for E2: the argument that was formalised here, and other Lean versions</b></summary>
 
-- [Oum 2026](https://doi.org/10.48550/arXiv.2607.16356): exposition of the argument OpenAI announced in July 2026
+- [Geelen 2026](https://doi.org/10.48550/arXiv.2607.15399): OpenAI's proof of the theorem
+- [Oum 2026](https://doi.org/10.48550/arXiv.2607.16356): exposition, the version followed here
+- [Bajpai, Carmesin and Okur 2026](https://doi.org/10.5281/zenodo.21410822): complete Lean version by others
 
 </details>
 
@@ -346,15 +364,24 @@ $R(k)$ is the smallest number of people that forces $k$ mutual friends or $k$ mu
 (`ramsey_lower`, `ramsey_upper`)
 
 <details>
-<summary><b>Source for E4: the counting argument for the lower bound</b></summary>
+<summary><b>Sources for E4: the upper bound of 1935 and the lower bound of 1947</b></summary>
 
-- [Erdős 1947](https://doi.org/10.1090/S0002-9904-1947-08785-1)
+- [Erdős and Szekeres 1935](https://www.numdam.org/item/CM_1935__2__463_0/): the upper bound
+- [Erdős 1947](https://doi.org/10.1090/S0002-9904-1947-08785-1): the lower bound, by counting
 
 </details>
 
 ## E5. Union-closed families with a small set
 
 If a union-closed family contains a set with one or two elements, one of those elements lies in at least half of its sets. (`singleton_half`, `pair_half`)
+
+<details>
+<summary><b>Sources for E5: the first proof for sets of one or two elements, and a survey</b></summary>
+
+- [Sarvate and Renaud 1989](https://openalex.org/W7249006347), On the union-closed sets conjecture, as credited by [MathWorld](https://mathworld.wolfram.com/Union-ClosedSetsConjecture.html)
+- [Bruhn and Schaudt 2015](https://doi.org/10.1007/s00373-014-1515-0): survey
+
+</details>
 
 ## E6. No zeros of zeta on the line Re s = 1
 
@@ -363,6 +390,15 @@ If a union-closed family contains a set with one or two elements, one of those e
 ```
 
 for every real $\theta$ and $t$. (`three_four_one`; `zeta_line_one`, which uses the proof already in Mathlib)
+
+<details>
+<summary><b>Sources for E6: the 1896 theorem, the cosine trick, and the library that holds the Lean proof</b></summary>
+
+- [Hadamard 1896](https://doi.org/10.24033/bsmf.545): no zeros on this line, found independently by de la Vallée Poussin
+- [Mertens 1898](https://portal.mardi4nfdi.de/wiki/Publication:1514105): the short version with the cosines, as told in [Elkies' lecture notes](https://people.math.harvard.edu/~elkies/M259.06/free.pdf)
+- [The mathlib Community 2020](https://doi.org/10.1145/3372885.3373824): the Lean library
+
+</details>
 
 ## E7. Soft balls never pile up
 
@@ -415,11 +451,187 @@ $\Vert x\Vert$ is the distance from $x$ to the nearest whole number. For two pos
 
 (`lonely_sharp`)
 
+<details>
+<summary><b>Sources for E9: where the question comes from, and a survey</b></summary>
+
+- [Wills 1967](https://doi.org/10.1007/BF01298332) and [Cusick 1973](https://doi.org/10.1007/BF01832623): the question
+- [Betke and Wills 1972](https://doi.org/10.1007/BF01322924): early lower bounds
+- [Perarnau and Serra 2025](https://doi.org/10.1016/j.cosrev.2025.100798): survey
+- The second formula is Dirichlet's approximation theorem, as proven in [Mathlib](https://doi.org/10.1145/3372885.3373824)
+
+</details>
+
 ## E10. No program can bound halting times
 
 There is no computable $S$ such that every program that halts does so within the step budget $S(\text{program})$, for programs in Mathlib's model of computation. (`no_computable_time_bound`)
+
+<details>
+<summary><b>Sources for E10: the halting problem, busy beavers, and its Lean form</b></summary>
+
+- [Turing 1937](https://doi.org/10.1112/plms/s2-42.1.230): the halting problem
+- [Radó 1962](https://doi.org/10.1002/j.1538-7305.1962.tb00480.x): functions that outgrow every program
+- [Carneiro 2019](https://doi.org/10.4230/LIPIcs.ITP.2019.12): computability in Lean
+
+</details>
+
+# Not checked by Lean
+
+These belong to the same eleven questions, but Lean did not check them here. **By hand** means that a full argument exists and no machine has checked it. **By others** means that it is proven in the source named, and only quoted here.
+
+## N1. Unit distances in the plane
+
+The most pairs at distance exactly 1 among $n$ points. The left side is for $n=2^k$. **By hand.**
+
+```math
+\tfrac12n\log_2n\le u(n)\le4n^{4/3}+5n
+```
+
+**By others:** $u(n)\gt n^{1.014}$ for arbitrarily large $n$, which refutes a guess of Erdős.
+
+<details>
+<summary><b>Sources for N1: the upper bound, the disproof of Erdős's guess, and the 1.014 bound</b></summary>
+
+- [Spencer, Szemerédi and Trotter 1984](https://openalex.org/W170892534): the exponent 4/3
+- [Székely 1997](https://doi.org/10.1017/S0963548397002976): the short proof used for the constants here
+- [Alon and others 2026](https://doi.org/10.48550/arXiv.2605.20695): checked version of OpenAI's disproof
+- [Sawin 2026](https://doi.org/10.48550/arXiv.2605.20579): the exponent 1.014
+
+</details>
+
+## N2. Cycle double covers for every graph without bridges
+
+The labels that E2 starts from always exist, by Jaeger's 8-flow theorem. **By others.** Any graph without bridges can be reduced to three edges at every vertex. **By hand.** With E2, every such graph has a cycle double cover.
+
+<details>
+<summary><b>Sources for N2: the 8-flow theorem</b></summary>
+
+- [Jaeger 1979](https://doi.org/10.1016/0095-8956%2879%2990057-1)
+
+</details>
+
+## N3. Kakeya sets in ordinary space
+
+A set in three dimensions that holds a unit needle in every direction has full dimension 3. **By others.**
+
+<details>
+<summary><b>Source for N3: the three-dimensional theorem</b></summary>
+
+- [Wang and Zahl 2025](https://doi.org/10.48550/arXiv.2502.17655)
+
+</details>
+
+## N4. Ramsey numbers: a smaller base
+
+```math
+R(k)\le(4-\varepsilon)^k
+```
+
+for some fixed $\varepsilon\gt0$ and large $k$. **By others.**
+
+<details>
+<summary><b>Source for N4: the first exponential improvement since 1935</b></summary>
+
+- [Campos, Griffiths, Morris and Sahasrabudhe 2026](https://doi.org/10.4007/annals.2026.203.3.4)
+
+</details>
+
+## N5. Union-closed families of any kind
+
+Some element lies in at least this share of the sets. **By hand**, from one inequality proven by others.
+
+```math
+\frac{3-\sqrt5}2=0.3819\ldots
+```
+
+<details>
+<summary><b>Sources for N5: the entropy method and the inequality</b></summary>
+
+- [Gilmer 2022](https://doi.org/10.48550/arXiv.2211.09055): the method and the first fixed share
+- [Alweiss, Huang and Sellke 2024](https://doi.org/10.37236/12232): the inequality and this constant
+
+</details>
+
+## N6. The Riemann hypothesis
+
+All zeros of $\zeta(s)$ with $0\lt\mathrm{Re}\ s\lt1$ have real part $1/2$. **By others.** Their proof is itself written in Lean, and the Lean and Mathlib teams certified it on 21 November 2026. It was not rerun here, and no refereed publication was found.
+
+<details>
+<summary><b>Sources for N6: the certification, and an account of the proof</b></summary>
+
+- [Statement of the Lean and Mathlib teams](https://leanprover-community.github.io/blog/posts/riemann-hypothesis/)
+- [Banks 2026](https://doi.org/10.48550/arXiv.2612.09198): exposition of the Alpöge and Claude proof
+
+</details>
+
+## N7. Sphere packing in n dimensions
+
+The largest share of space that equal balls can fill. **By hand**; the upper bound follows from E7.
+
+```math
+2^{-n}\le\Delta_n\le\frac{n+2}2\ 2^{-n/2}
+```
+
+**By others:** lattices that reach order $n^2/2^n$.
+
+<details>
+<summary><b>Sources for N7: the upper bound and the best refereed lattices</b></summary>
+
+- [Blichfeldt 1929](https://doi.org/10.1007/BF01454863): the upper bound
+- [Klartag 2026](https://doi.org/10.1007/s00222-026-01412-w): the lattices
+
+</details>
+
+## N8. The speed of matrix multiplication
+
+$\omega$ is the smallest power of $n$ that is enough for $n\times n$ tables. **By hand**, from E8:
+
+```math
+2\le\omega\le\log_27\approx2.807
+```
+
+**By others:** $\omega\le9/4$, a preprint with a Lean proof of its own.
+
+<details>
+<summary><b>Sources for N8: the first fast method and the 9/4 bound</b></summary>
+
+- [Strassen 1969](https://doi.org/10.1007/BF02165411)
+- [OpenAI 2026](https://doi.org/10.83295/hmut-cgw9): at most 9/4
+- [Pass 2026](https://doi.org/10.48550/arXiv.2610.28627): an elementary construction
+
+</details>
+
+## N9. More lonely runners
+
+With up to 13 runners, each one at some time has all others at least $1/(k+1)$ of a lap away, where $k+1$ is the number of runners. **By others.**
+
+<details>
+<summary><b>Sources for N9: the proofs for up to 10, and for 11 to 13 runners</b></summary>
+
+- [Trakulthongchai 2026](https://doi.org/10.37236/14972): nine and ten runners
+- [Sungkawichai and Trakulthongchai 2026](https://doi.org/10.1090/mcom/4304): eleven, twelve and thirteen
+
+</details>
+
+## N10. The fifth busy beaver number
+
+The longest finite run of a Turing machine with five states and two symbols, from an empty tape:
+
+```math
+S(5)=47{,}176{,}870
+```
+
+**By others**, in the proof program Coq. The record machine was run here and stops at exactly that step.
+
+<details>
+<summary><b>Source for N10: the proof</b></summary>
+
+- [Blanchard and others 2026](https://doi.org/10.1145/3798129.3806376)
+
+</details>
 
 ## Check this part yourself
 
 - `edge-of-mathematics/EdgeOfMathematics.lean`: all 19 theorems. In a project with Mathlib v4.36.0: `lake env lean EdgeOfMathematics.lean`.
 - `edge-of-mathematics/edge.ind`: a second check of two of them, the Jacobian determinant and the rule in E2, in Indigent, a programming language under construction by the author.
+
+The papers in the boxes were read as records, abstracts or summaries, not in full. Records are as found on 28 December 2026.
