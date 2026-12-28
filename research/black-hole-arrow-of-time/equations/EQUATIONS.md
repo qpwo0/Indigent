@@ -26,7 +26,9 @@ This page has two separate parts: the black hole equations (1 to 16), and [the e
 
 ## 1. The arrow
 
-$$M(g)=\big\langle\,[L(t+g)-L(t)]^3\,\big\rangle ,\qquad A(g)=\frac{M(g)}{\sigma_L^{3}}$$
+```math
+M(g)=\big\langle\,[L(t+g)-L(t)]^3\,\big\rangle ,\qquad A(g)=\frac{M(g)}{\sigma_L^{3}}
+```
 
 $A<0$: slow rise, fast fall. $A>0$: the reverse. $\sigma_L$ is the spread of the light. This measure is known as time skewness (Priedhorsky and colleagues 1979; Maccarone and Coppi 2002).
 
@@ -36,13 +38,19 @@ If the source looks the same with the film reversed, then $M(g)=0$ for every $g$
 
 Light of two zones, where disturbances travel inwards and multiply:
 
-$$L(t)=w_1\,[1+a(t)]+w_2\,[1+a(t-T)]\,[1+b(t)]$$
+```math
+L(t)=w_1\,[1+a(t)]+w_2\,[1+a(t-T)]\,[1+b(t)]
+```
 
-$$\boxed{\,M(g)=6\,w_1w_2^{2}\,\big[R_b(0)-R_b(g)\big]\,\big[R_a(T+g)-R_a(T-g)\big]\,}$$
+```math
+\boxed{\,M(g)=6\,w_1w_2^{2}\,\big[R_b(0)-R_b(g)\big]\,\big[R_a(T+g)-R_a(T-g)\big]\,}
+```
 
 **Proven**, exact for every travel time and gap (`FallingMatter.lean`, for repeating patterns of whole numbers; fractions follow by a common denominator, real numbers by continuity). The spread is
 
-$$\sigma_L^2=w_1^2R_a(0)+w_2^2\Big\{[1+R_a(0)][1+R_b(0)]-1\Big\}+2w_1w_2R_a(T)$$
+```math
+\sigma_L^2=w_1^2R_a(0)+w_2^2\Big\{[1+R_a(0)][1+R_b(0)]-1\Big\}+2w_1w_2R_a(T)
+```
 
 **Derived**.
 
@@ -53,11 +61,15 @@ $$\sigma_L^2=w_1^2R_a(0)+w_2^2\Big\{[1+R_a(0)][1+R_b(0)]-1\Big\}+2w_1w_2R_a(T)$$
 
 In a cool colour the zones shine with $s_1,s_2$, in a hot colour with $h_1,h_2$. Take the delay curve
 
-$$C(g)=\big\langle s(t)\,h(t+g)-h(t)\,s(t+g)\big\rangle=(s_1h_2-s_2h_1)\,\big[R_a(T-g)-R_a(T+g)\big]$$
+```math
+C(g)=\big\langle s(t)\,h(t+g)-h(t)\,s(t+g)\big\rangle=(s_1h_2-s_2h_1)\,\big[R_a(T-g)-R_a(T+g)\big]
+```
 
 where $s$ and $h$ are the cool and the hot light. Then
 
-$$(s_1h_2-s_2h_1)\,M(g)=-6\,w_1w_2^{2}\,\big[R_b(0)-R_b(g)\big]\,C(g)$$
+```math
+(s_1h_2-s_2h_1)\,M(g)=-6\,w_1w_2^{2}\,\big[R_b(0)-R_b(g)\big]\,C(g)
+```
 
 **Proven**. If the hot light belongs more to the inner zone, cool light leads exactly when the light rises slowly and falls fast.
 
@@ -65,9 +77,13 @@ $$(s_1h_2-s_2h_1)\,M(g)=-6\,w_1w_2^{2}\,\big[R_b(0)-R_b(g)\big]\,C(g)$$
 
 Zone $k$ shines with $w_k$, is reached at time $T_k$, and carries the product of all flickers from outside up to itself, each log-normal with memory $R_i$. With $S_u=R_1+\dots+R_u$ and $D_{kl}=T_l-T_k$:
 
-$$M(g)=3\sum_{k,l,m}w_kw_lw_m\,e^{S_{\min(l,m)}(D_{lm})}\Big[e^{E_{klm}(g)}-e^{E_{klm}(-g)}\Big]$$
+```math
+M(g)=3\sum_{k,l,m}w_kw_lw_m\,e^{S_{\min(l,m)}(D_{lm})}\Big[e^{E_{klm}(g)}-e^{E_{klm}(-g)}\Big]
+```
 
-$$E_{klm}(g)=S_{\min(k,l)}(g+D_{kl})+S_{\min(k,m)}(g+D_{km})$$
+```math
+E_{klm}(g)=S_{\min(k,l)}(g+D_{kl})+S_{\min(k,m)}(g+D_{km})
+```
 
 **Proven** from the noise upwards (`FromNoise.lean`). If every memory fades with time, $M(g)<0$ for two or more zones whenever the travel times are short enough. For long travel times the sign can turn.
 
@@ -75,13 +91,17 @@ $$E_{klm}(g)=S_{\min(k,l)}(g+D_{kl})+S_{\min(k,m)}(g+D_{km})$$
 
 For memories that fade, $R_a=\sigma_a^2e^{-|x|/\tau_a}$ and $R_b=\sigma_b^2e^{-|x|/\tau_b}$:
 
-$$\boxed{\,M(g)=-12\,w_1w_2^{2}\,\sigma_a^2\sigma_b^2\,\big(1-e^{-g/\tau_b}\big)\,e^{-\max(g,T)/\tau_a}\,\sinh\!\frac{\min(g,T)}{\tau_a}\,}$$
+```math
+\boxed{\,M(g)=-12\,w_1w_2^{2}\,\sigma_a^2\sigma_b^2\,\big(1-e^{-g/\tau_b}\big)\,e^{-\max(g,T)/\tau_a}\,\sinh\!\frac{\min(g,T)}{\tau_a}\,}
+```
 
 **Proven** (`Equations.lean`: `outer_far`, `outer_near`, `closed_form`). It is negative at every gap, so fading memory alone never flips the arrow in this model.
 
 ## 6. Where the arrow is strongest (new)
 
-$$\boxed{\,g_{\text{strongest}}=\max\!\Big(T,\;\tau_b\ln\!\big(1+\tfrac{\tau_a}{\tau_b}\big)\Big)\,}$$
+```math
+\boxed{\,g_{\text{strongest}}=\max\!\Big(T,\;\tau_b\ln\!\big(1+\tfrac{\tau_a}{\tau_b}\big)\Big)\,}
+```
 
 **Proven** (`f_le_gstar`, `f_anti`, `near_mono`). As long as the travel time is short, it does not appear at all: the pattern keeps time with the memory of the flicker, not with the travel. That fits what was measured, where adding the travel time to the clock did not help.
 
@@ -89,11 +109,15 @@ $$\boxed{\,g_{\text{strongest}}=\max\!\Big(T,\;\tau_b\ln\!\big(1+\tfrac{\tau_a}{
 
 For fading memory the delay curve $C(g)$ is largest exactly at
 
-$$\boxed{\,g_{\text{delay peak}}=T\,}$$
+```math
+\boxed{\,g_{\text{delay peak}}=T\,}
+```
 
 and falls as $e^{-g/\tau_a}$ beyond it. **Proven** (`delay_peaks_at_T`). Together with equation 6:
 
-$$g_{\text{delay peak}}\le g_{\text{strongest}}$$
+```math
+g_{\text{delay peak}}\le g_{\text{strongest}}
+```
 
 **Test on real light:** in 30 of 31 usable NICER recordings the order is as the equation says. The exception, one recording of Swift J1727.8-1613, has a loud steady beat. The rule was written down first, but the recordings had been used before, so this is support, not confirmation. Flares were not put to the same test.
 
@@ -103,7 +127,9 @@ Cygnus X-1 (NICER, 2022) read in this way: the delay peaks at $T\approx0.14$ s a
 
 Outer flicker with a pure rhythm, $R_a=\sigma_a^2\cos\omega x$:
 
-$$M(g)=-12\,w_1w_2^2\,\sigma_a^2\,\big[R_b(0)-R_b(g)\big]\,\sin(\omega T)\,\sin(\omega g)$$
+```math
+M(g)=-12\,w_1w_2^2\,\sigma_a^2\,\big[R_b(0)-R_b(g)\big]\,\sin(\omega T)\,\sin(\omega g)
+```
 
 The flip comes at $g=\pi/\omega$, half a period, whatever the travel time. **Proven** (`outer_rhythm`, `rhythm_flips_at_half`).
 
@@ -111,11 +137,15 @@ The flip comes at $g=\pi/\omega$, half a period, whatever the travel time. **Pro
 
 For $R_a=\sigma_a^2e^{-|x|/\tau_a}\cos\omega x$ and gaps beyond $T$, the arrow is zero exactly when
 
-$$\tan(\omega g)\,\tan(\omega T)=-\tanh(T/\tau_a)$$
+```math
+\tan(\omega g)\,\tan(\omega T)=-\tanh(T/\tau_a)
+```
 
 **Proven** (`damped_flip`). For $0<\omega T<\pi/2$ the first flip is therefore at
 
-$$\boxed{\,g_{\text{flip}}=\frac1\omega\left[\pi-\arctan\frac{\tanh(T/\tau_a)}{\tan(\omega T)}\right]\,}$$
+```math
+\boxed{\,g_{\text{flip}}=\frac1\omega\left[\pi-\arctan\frac{\tanh(T/\tau_a)}{\tan(\omega T)}\right]\,}
+```
 
 **Derived** from it, provided this gap is longer than $T$. It is always a little less than half a period.
 
@@ -123,7 +153,9 @@ $$\boxed{\,g_{\text{flip}}=\frac1\omega\left[\pi-\arctan\frac{\tanh(T/\tau_a)}{\
 
 For any smooth outer memory, to first order in $T$:
 
-$$M(g)\simeq12\,w_1w_2^{2}\,\big[R_b(0)-R_b(g)\big]\;T\;R_a'(g)$$
+```math
+M(g)\simeq12\,w_1w_2^{2}\,\big[R_b(0)-R_b(g)\big]\;T\;R_a'(g)
+```
 
 **Proven** as a derivative at $T=0$ (`short_travel`). The arrow is negative while the outer flicker is still forgetting itself, and it flips where its self-likeness has its first minimum.
 
@@ -133,7 +165,9 @@ In real light the flip comes much earlier, at 0.09 to 0.31 of the first minimum 
 
 If every time in the source is stretched by $c$, the curve is stretched and nothing else changes:
 
-$$M_c(c\,g)=M(g)\qquad\Longrightarrow\qquad g_{\text{any feature}}\times f_q=\text{constant for one object}$$
+```math
+M_c(c\,g)=M(g)\qquad\Longrightarrow\qquad g_{\text{any feature}}\times f_q=\text{constant for one object}
+```
 
 The first part is **proven** (`one_clock`). The second is what it predicts if the source only changes speed.
 
@@ -141,7 +175,7 @@ The first part is **proven** (`one_clock`). The second is what it predicts if th
 
 The constant differs from object to object. Gap at which the arrow crosses zero, times $f_q$, with 68% ranges:
 
-| Object | Recordings | $g_{\text{flip}}\,f_q$ |
+| Object | Recordings | $g_{\text{flip}}\ f_q$ |
 |---|---|---|
 | Cygnus X-1 (RXTE) | 151 | 0.046 (0.043 to 0.050) |
 | 1E 1724-3045 (RXTE) | 38 | 0.147 (0.144 to 0.168) |
@@ -154,7 +188,9 @@ So there is one clock for each object, but not one number for all. $f_q$ also de
 
 ## 12. Cygnus X-1: how the flip slides
 
-$$g_{\text{flip}}\approx0.57\ \text{s}\,\left(\frac{f_c}{0.34\ \text{s}^{-1}}\right)^{-2.25}$$
+```math
+g_{\text{flip}}\approx0.57\ \text{s}\,\left(\frac{f_c}{0.34\ \text{s}^{-1}}\right)^{-2.25}
+```
 
 $f_c$ is the mean flicker frequency (average of its logarithm, 1/32 to 4 per second). **Measured** on 78 RXTE recordings and passed on 78 closed ones and on seven NICER recordings eleven years later.
 
@@ -162,9 +198,13 @@ $f_c$ is the mean flicker frequency (average of its logarithm, 1/32 to 4 per sec
 
 Delay of hot behind cool light, read at twice the slow quarter:
 
-$$\Delta t\approx0.125\ \text{s}\left(\frac{f_q}{0.1\ \text{s}^{-1}}\right)^{-0.73}\quad\text{MAXI J1820+070}$$
+```math
+\Delta t\approx0.125\ \text{s}\left(\frac{f_q}{0.1\ \text{s}^{-1}}\right)^{-0.73}\quad\text{MAXI J1820+070}
+```
 
-$$\Delta t\approx0.10\ \text{s}\left(\frac{f_q}{0.1\ \text{s}^{-1}}\right)^{-0.89}\quad\text{GX 339-4}$$
+```math
+\Delta t\approx0.10\ \text{s}\left(\frac{f_q}{0.1\ \text{s}^{-1}}\right)^{-0.89}\quad\text{GX 339-4}
+```
 
 **Measured**, 18 and 13 recordings. The power is not $-1$, so the delay does not follow the same clock as the arrow. That delays shorten with frequency was known before.
 
@@ -172,19 +212,25 @@ $$\Delta t\approx0.10\ \text{s}\left(\frac{f_q}{0.1\ \text{s}^{-1}}\right)^{-0.8
 
 For light that repeats with period $P$, whatever its shape:
 
-$$M(P-g)=-M(g),\qquad M(P/2)=0$$
+```math
+M(P-g)=-M(g),\qquad M(P/2)=0
+```
 
 **Proven** (`mirror`, `half_beat`). For a beat with one overtone, $x=\cos\omega t+\alpha\cos(2\omega t+\varphi)$:
 
-$$M(g)=6\,\alpha\,\sin^2\!\tfrac{\omega g}{2}\,\sin(\omega g)\,\sin\varphi$$
+```math
+M(g)=6\,\alpha\,\sin^2\!\tfrac{\omega g}{2}\,\sin(\omega g)\,\sin\varphi
+```
 
 **Derived**.
 
 ## 15. The general machine
 
-Any flow in which the light is a sum of exponentials of Gaussian flickers, $L=\sum_p w_p\,e^{x_p-\frac12\mathrm{var}\,x_p}$, with $S_{pq}(g)=\mathrm{cov}[x_p(t),x_q(t+g)]$:
+Any flow in which the light is a sum of exponentials of Gaussian flickers, $L=\sum_p w_p\ e^{x_p-\frac12\mathrm{var}\ x_p}$, with $S_{pq}(g)=\mathrm{cov}[x_p(t),x_q(t+g)]$:
 
-$$M(g)=3\sum_{p,q,r}w_pw_qw_r\,e^{S_{pq}(0)}\Big[e^{S_{pr}(g)+S_{qr}(g)}-e^{S_{pr}(-g)+S_{qr}(-g)}\Big]$$
+```math
+M(g)=3\sum_{p,q,r}w_pw_qw_r\,e^{S_{pq}(0)}\Big[e^{S_{pr}(g)+S_{qr}(g)}-e^{S_{pr}(-g)+S_{qr}(-g)}\Big]
+```
 
 **Derived**, checked against made-up light. Travel both ways, echoes, zones that answer in reverse and colours that respond to the supply are all special cases: only $S_{pq}$ changes.
 
@@ -192,7 +238,9 @@ $$M(g)=3\sum_{p,q,r}w_pw_qw_r\,e^{S_{pq}(0)}\Big[e^{S_{pr}(g)+S_{qr}(g)}-e^{S_{p
 
 Eight zones, matter travelling inwards, light in colour $c$ (cool or hot):
 
-$$L_c(t)\propto\sum_{k=0}^{7}w_{c,k}\,\exp\!\big[\gamma_k\,x_k(t)+\alpha_c\,x_0(t)\big],\qquad x_k(t)=\sum_{j\le k}e^{-\delta(k-j)}\,n_j\big(t-T_k+T_j\big)$$
+```math
+L_c(t)\propto\sum_{k=0}^{7}w_{c,k}\,\exp\!\big[\gamma_k\,x_k(t)+\alpha_c\,x_0(t)\big],\qquad x_k(t)=\sum_{j\le k}e^{-\delta(k-j)}\,n_j\big(t-T_k+T_j\big)
+```
 
 $n_j$ is the new flicker of zone $j$ and $\delta$ its fading on the way. $\gamma_k$ runs evenly from about $-0.6$ in the outermost zone to $+1.3$ in the innermost. $\alpha_{\text{cool}}\approx0$ and $\alpha_{\text{hot}}\approx-1.2$ to $-1.5$.
 
@@ -233,9 +281,15 @@ The sources sit in fold-out boxes. Each label says what is inside.
 
 ## E1. The Jacobian conjecture is false in three dimensions
 
-$$\begin{aligned} f_1&=(1+xy)^3z+y^2(1+xy)(4+3xy)\\ f_2&=y+3x(1+xy)^2z+3xy^2(4+3xy)\\ f_3&=2x-3x^2y-x^3z\end{aligned}$$
+```math
+\begin{aligned} f_1&=(1+xy)^3z+y^2(1+xy)(4+3xy)\\
+f_2&=y+3x(1+xy)^2z+3xy^2(4+3xy)\\
+f_3&=2x-3x^2y-x^3z\end{aligned}
+```
 
-$$\boxed{\,\det JF=-2\quad\text{everywhere, yet}\quad F(0,0,-\tfrac14)=F(1,-\tfrac32,\tfrac{13}2)=F(-1,\tfrac32,\tfrac{13}2)=(-\tfrac14,0,0)\,}$$
+```math
+\boxed{\,\det JF=-2\quad\text{everywhere, yet}\quad F(0,0,-\tfrac14)=F(1,-\tfrac32,\tfrac{13}2)=F(-1,\tfrac32,\tfrac{13}2)=(-\tfrac14,0,0)\,}
+```
 
 **Proven in Lean** (`jacobian_det`, `collision`). What still holds:
 
@@ -257,7 +311,9 @@ Still open: two dimensions.
 
 Give each edge $e$ of a graph with three edges at every vertex a nonzero triple of bits $\varphi(e)$, adding to zero at each vertex. If $h_1+h_2+h_3=0$ and $h_i\cdot\varphi_i=0$ at a vertex, then
 
-$$\boxed{\,h_1\cdot\varphi_2\;\equiv\;\text{number of nonzero }h_i\pmod 2\,}$$
+```math
+\boxed{\,h_1\cdot\varphi_2\;\equiv\;\text{number of nonzero }h_i\pmod 2\,}
+```
 
 Summed over the graph, each edge counts twice, so the total is 0 and the equations for the cover always have a solution. Every edge then gets exactly two of eight labels, and each label occurs an even number of times at every vertex.
 
@@ -276,7 +332,9 @@ Summed over the graph, each edge counts twice, so the total is 0 and the equatio
 
 Most pairs at distance exactly 1 among $n$ points:
 
-$$\tfrac12\,n\log_2n\;\le\;u(n)\;\le\;4n^{4/3}+5n$$
+```math
+\tfrac12\,n\log_2n\;\le\;u(n)\;\le\;4n^{4/3}+5n
+```
 
 The left side holds for $n=2^k$. **By hand**, both sides. **Cited**: $u(n)>n^{1.014}$ for arbitrarily large $n$, which refutes a guess of Erdős.
 
@@ -293,7 +351,9 @@ The left side holds for $n=2^k$. **By hand**, both sides. **Cited**: $u(n)>n^{1.
 
 If $K$ holds a full line in every direction, in $n$ dimensions over a field with $q$ elements:
 
-$$\boxed{\,|K|\ge\binom{q+n-1}{n}\,}$$
+```math
+\boxed{\,|K|\ge\binom{q+n-1}{n}\,}
+```
 
 **Proven in Lean** (`dvir`). **Cited**: in ordinary three-dimensional space such sets have full dimension.
 
@@ -307,7 +367,9 @@ $$\boxed{\,|K|\ge\binom{q+n-1}{n}\,}$$
 
 ## E5. Ramsey numbers
 
-$$\boxed{\,2^{k/2}<R(k)\le\binom{2k-2}{k-1}\le4^{k-1}\,}$$
+```math
+\boxed{\,2^{k/2}<R(k)\le\binom{2k-2}{k-1}\le4^{k-1}\,}
+```
 
 **Proven in Lean** (`ramsey_upper`; `ramsey_lower` for $k\ge3$). **Cited**: $R(k)\le(4-\varepsilon)^k$.
 
@@ -325,7 +387,9 @@ If a union-closed family contains a set with one or two elements, one of those e
 
 For every family, some element lies in at least
 
-$$1-\frac1\varphi=\frac{3-\sqrt5}2=0.3819\ldots\qquad\Big(\varphi=\tfrac{1+\sqrt5}2\Big)$$
+```math
+1-\frac1\varphi=\frac{3-\sqrt5}2=0.3819\ldots\qquad\Big(\varphi=\tfrac{1+\sqrt5}2\Big)
+```
 
 of the sets. **By hand**, from one **cited** inequality. Half is the conjecture, and it is open.
 
@@ -339,7 +403,9 @@ of the sets. **By hand**, from one **cited** inequality. Half is the conjecture,
 
 ## E7. No zeros of zeta on the line Re s = 1
 
-$$3+4\cos\theta+\cos2\theta=2(1+\cos\theta)^2\ge0\qquad\Longrightarrow\qquad\boxed{\,\zeta(1+it)\ne0\,}$$
+```math
+3+4\cos\theta+\cos2\theta=2(1+\cos\theta)^2\ge0\qquad\Longrightarrow\qquad\boxed{\,\zeta(1+it)\ne0\,}
+```
 
 **Proven in Lean** (`three_four_one`; `zeta_line_one`, which uses the proof already in Mathlib). The Riemann hypothesis itself has a Lean proof by others, certified by the Lean and Mathlib teams in November 2026. **Cited**, not rerun here. No refereed publication of it was found.
 
@@ -355,11 +421,15 @@ $$3+4\cos\theta+\cos2\theta=2(1+\cos\theta)^2\ge0\qquad\Longrightarrow\qquad\box
 
 If all centres are at least 2 apart, then around any point $x$, over any finite group of centres,
 
-$$\boxed{\,\sum_i\big(2-|c_i-x|^2\big)\le2\,}$$
+```math
+\boxed{\,\sum_i\big(2-|c_i-x|^2\big)\le2\,}
+```
 
 **Proven in Lean** (`blichfeldt`). With volumes it gives the upper bound for the share of space that equal balls can fill:
 
-$$2^{-n}\le\Delta_n\le\frac{n+2}2\,2^{-n/2}$$
+```math
+2^{-n}\le\Delta_n\le\frac{n+2}2\,2^{-n/2}
+```
 
 **By hand**, both sides. **Cited**: lattices that reach order $n^2/2^n$.
 
@@ -375,7 +445,10 @@ $$2^{-n}\le\Delta_n\le\frac{n+2}2\,2^{-n/2}$$
 
 With $m_1=(a+d)(e+h)$, $m_2=(c+d)e$, $m_3=a(f-h)$, $m_4=d(g-e)$, $m_5=(a+b)h$, $m_6=(c-a)(e+f)$, $m_7=(b-d)(g+h)$:
 
-$$\begin{aligned}m_1+m_4-m_5+m_7&=ae+bg & m_3+m_5&=af+bh\\ m_2+m_4&=ce+dg & m_1-m_2+m_3+m_6&=cf+dh\end{aligned}$$
+```math
+\begin{aligned}m_1+m_4-m_5+m_7&=ae+bg & m_3+m_5&=af+bh\\
+m_2+m_4&=ce+dg & m_1-m_2+m_3+m_6&=cf+dh\end{aligned}
+```
 
 **Proven in Lean** for entries whose order matters (`strassen`). Seven products in place of eight give $2\le\omega\le\log_27\approx2.807$, **by hand**. **Cited**: $\omega\le9/4$, a preprint with a Lean proof.
 
@@ -392,13 +465,17 @@ $$\begin{aligned}m_1+m_4-m_5+m_7&=ae+bg & m_3+m_5&=af+bh\\ m_2+m_4&=ce+dg & m_1-
 
 For two speeds $a,b$ with no common factor, some time $m/(a+b)$ puts both runners at least a third of a lap from the start:
 
-$$\exists\,m:\quad\Big\|\tfrac{ma}{a+b}\Big\|\ge\tfrac13,\quad\Big\|\tfrac{mb}{a+b}\Big\|\ge\tfrac13$$
+```math
+\exists\,m:\quad\Big\|\tfrac{ma}{a+b}\Big\|\ge\tfrac13,\quad\Big\|\tfrac{mb}{a+b}\Big\|\ge\tfrac13
+```
 
 And the bound cannot be better. For speeds $1,\dots,k$ and every time $t$:
 
-$$\min_{1\le m\le k}\|mt\|\le\frac1{k+1}$$
+```math
+\min_{1\le m\le k}\|mt\|\le\frac1{k+1}
+```
 
-$\|x\|$ is the distance to the nearest whole number. **Proven in Lean** (`lonely_three`, `lonely_sharp`). **Cited**: true for up to 13 runners.
+$\Vert x\Vert$ is the distance to the nearest whole number. **Proven in Lean** (`lonely_three`, `lonely_sharp`). **Cited**: true for up to 13 runners.
 
 <details>
 <summary><b>Source for E10: the proof for 11, 12 and 13 runners</b></summary>
