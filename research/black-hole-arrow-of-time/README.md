@@ -13,9 +13,12 @@ https://www.thinkingworld.org/p/black-hole-light-climbs-slowly-falls-fast/
 | The pattern keeps time with the slow quarter of the flicker | Confirmed for MAXI J1820+070, supported in XTE J1118+480 and across objects |
 | XTE J1118+480 reverses at 3 to 6.5 s | Confirmed: 5.9 sigma on 27 recordings never opened before |
 | Travel inwards with two extra effects gives the reversal of Cygnus X-1 | Supported: data seen before, 21 settings |
+| Closed-form curve, gap of the strongest arrow, flip points, and travel time read from the colour delay | Proven in the model (Lean), added after the article |
+| The strongest arrow never comes before the peak of the colour delay | Supported: 30 of 31 usable recordings, data seen before |
 | Any model explains the triple products of light | No. Every model tried fails |
 
 ## Contents
+- `equations/` every equation of this research with its standing (`EQUATIONS.md`, and as `equations.pdf`), and a script that checks them
 - `lean/` machine-checked proofs (start with lean/README.md)
 - `predictions/` every prediction with its rule and its outcome, including the failures and one slip
 - `results/` result tables (CSV); `confirmation_final.csv` is the blind match

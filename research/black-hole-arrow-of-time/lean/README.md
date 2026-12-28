@@ -25,6 +25,8 @@ FixedDelay.lean - core Lean, both versions: same_delay_at_every_speed, two_delay
 Added to FallingMatter.lean on 28 December 2026 (4.24.0 and 4.36.0): outer_sets_sign, inner_does_not_matter, no_flip_without_rhythm. In the two-zone model with ADDED flicker, the slow outer flicker and the travel time alone set the sign, and without a rhythm in the outer flicker the arrow never reverses.
 Limit of these three: they do NOT carry over to flicker that multiplies. There, travel alone reverses the arrow in about 14% of random made-up cases (see PREDICTIONS_three_open_points.md, M1).
 
+Equations.lean - Lean 4.36.0 with Mathlib, 28 December 2026: outer_far, outer_near, closed_form (the curve for fading memories), f_le_gstar, f_anti, near_mono (where the arrow is strongest), delay_peaks_at_T, outer_rhythm, rhythm_flips_at_half, outer_damped, damped_flip, short_travel, one_clock. Written out in ../equations/EQUATIONS.md.
+
 What Lean cannot check: that a real black hole is such a flow.
 Run: `lean FallingMatter.lean`; in a project with Mathlib: `lake env lean FromNoise.lean`.
 Also: indigent/half_beat_law.ind checks the half-beat law exactly in Indigent (200 of 200 random patterns, 2509 gaps).

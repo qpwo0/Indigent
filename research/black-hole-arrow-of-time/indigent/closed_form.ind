@@ -1,0 +1,29 @@
+~ Exact whole-number check of the closed form of the arrow for a memory that halves at every step.
+~ Memory: A(x) = 2^(40 - x) for x = 0, 1, 2 ... (scaled by 2^40, so every value is a whole number).
+~ Beyond the travel time T:  A(T+g) - A(g-T) = - 2^(40-g-T) * (4^T - 1)
+~ Below the travel time:     A(T+g) - A(T-g) = - 2^(40-g-T) * (4^g - 1)
+~ and the size is largest exactly at g = T (the colour delay peaks at the travel time).
+~ Output: cases tried, cases where a formula fails, travel times at which the peak is not at T.
+sil two [tal] : [1]
+pas i ov 1 tai 41
+    two.pon(two[i - 1] * 2)
+sil tried : 0
+sil bad : 0
+sil off : 0
+pas t ov 1 tai 13
+    sil best : 0
+    sil at : 0
+    pas g ov 1 tai 25
+        sil d : g - t
+        zo d < 0 ka d : t - g
+        ven left : two[40 - t - g] - two[40 - d]
+        sil s : t
+        zo g < t ka s : g
+        ven right : 0 - two[40 - g - t] * (two[s] * two[s] - 1)
+        tried : tried + 1
+        zo left =/= right ka bad : bad + 1
+        zo 0 - left > best
+            best : 0 - left
+            at : g
+    zo at =/= t ka off : off + 1
+kan "tried [tried]; formula fails [bad]; peak not at T [off]"
