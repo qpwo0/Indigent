@@ -48,11 +48,11 @@
   // A seed is a self-contained compiled program: a table of types, a pool of constants and a list
   // of functions. Each function has flat code (opcode, operands...), a parallel table of source
   // lines, and names for its slots. Function 0 is the top-level code.
-  const SEED_VERSION = 6;
+  const SEED_VERSION = 7;
   // Everything a program can do outside its own memory is an ability it must list in its seed and the
   // host must grant. Nothing is granted by default, and a seed naming an ability this VM doesn't know
   // is refused, so new abilities can be added later without old VMs granting them by accident.
-  const ABILITIES = ["input", "output"];
+  const ABILITIES = ["input", "output", "draw"];
   const OPS_TABLE = [
     ["HALT", 0], ["CONST", 1], ["INT", 1], ["POP", 0], ["DUP", 0], ["DUP2", 0], ["LOAD", 1], ["STORE", 1],
     ["GETF", 1], ["SETF", 1], ["GETI", 0], ["SETI", 0], ["LEN", 0], ["SLICE", 2],
@@ -107,6 +107,8 @@
       case "text": return nested ? quote(v) : v;
       case "zan": fmtWork += textWork(v); return String(v);
       case "sef": fmtWork += textWork(v.n) + textWork(v.d); return sefText(v);
+      case "vec": return "(" + fmtDouble(v.x) + ", " + fmtDouble(v.y) + ", " + fmtDouble(v.z) + ")" + (d.unit ? " " + d.unit : "");
+      case "rng": return "zar";
       case "list": {
         let n = 2;
         const parts = v.map(x => { const p = fmtV(types, d.elem, x, true, depth + 1); n += p.length + 2; if (n > MAX_TEXT) throw tooLong(); return p; });
@@ -156,6 +158,8 @@
     }
     if (d.k === "int" || d.k === "real") return a == b; // exact, also between a tal and a dek
     if (d.k === "sef") return a.n === b.n && a.d === b.d;
+    if (d.k === "vec") return a.x === b.x && a.y === b.y && a.z === b.z;
+    if (d.k === "rng") return a === b;
     return a === b;
   }
   const needsCopy = (types, id) => types[id].k === "shape";
@@ -315,6 +319,52 @@
     const fr = m[3] || "";
     return sefOf(BigInt(m[1] + m[2] + fr), 10n ** BigInt(fr.length), vm);
   };
+  // ===================================================================== simulation
+  // tri: a 3D vector of dek, immutable. Every operation is written out in one fixed order, so the
+  // Java VM gives the same bits.
+  class Tri { constructor(x, y, z) { this.x = x; this.y = y; this.z = z; } }
+  const triLen = v => Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
+  // zar: xoshiro128** seeded by splitmix32, in 32-bit integer steps that Java does the same way
+  class Zar { constructor(s) { this.s = s; } }
+  const rotl = (x, k) => (x << k) | (x >>> (32 - k));
+  const zarOf = seed => {
+    const b = BigInt.asUintN(64, big(seed));
+    let st = (Number(b & 0xffffffffn) ^ Math.imul(Number(b >> 32n) | 0, 0x632BE5AB)) | 0;
+    const sm = () => { st = (st + 0x9E3779B9) | 0; let z = st; z = Math.imul(z ^ (z >>> 16), 0x85EBCA6B); z = Math.imul(z ^ (z >>> 13), 0xC2B2AE35); return (z ^ (z >>> 16)) | 0; };
+    const s = new Int32Array([sm(), sm(), sm(), sm()]);
+    if ((s[0] | s[1] | s[2] | s[3]) === 0) s[0] = 1;
+    return new Zar(s);
+  };
+  const zarNext = r => {
+    const s = r.s, res = Math.imul(rotl(Math.imul(s[1], 5), 7), 9), t = s[1] << 9;
+    s[2] ^= s[0]; s[3] ^= s[1]; s[1] ^= s[2]; s[0] ^= s[3]; s[2] ^= t; s[3] = rotl(s[3], 11);
+    return res >>> 0;
+  };
+  const zarDek = r => { const a = zarNext(r) >>> 5, b = zarNext(r) >>> 6; return (a * 67108864 + b) / 9007199254740992; };
+  const TWO_PI = 6.283185307179586;
+  // what gor draws: colours by name or as #rrggbb
+  const COLOURS = { red: "#e5484d", orange: "#f76b15", yellow: "#ffc53d", green: "#30a46c", teal: "#12a594", cyan: "#00a2c7", blue: "#3e63dd",
+    purple: "#8e4ec6", pink: "#d6409f", brown: "#a18072", white: "#ffffff", gray: "#8b8d98", grey: "#8b8d98", black: "#111111" };
+  const colourOf = c => {
+    const k = c.toLowerCase();
+    if (COLOURS[k]) return COLOURS[k];
+    if (/^#[0-9a-f]{6}$/.test(k)) return k;
+    throw rt("ArgumentError", `${quote(c).slice(0, 60)} isn't a colour: use a name such as "blue", or "#rrggbb"`);
+  };
+  const MAX_FRAME = 100000;
+  const drawNum = (x, what) => { if (!Number.isFinite(x)) throw rt("ArgumentError", `can't draw ${what} at ${fmtDouble(x)}`); return fmtDouble(x); };
+  const drawItem = (vm, text) => {
+    if (vm.fs.length + vm.fp.length >= MAX_FRAME) throw rt("ArgumentError", `a frame can hold at most ${MAX_FRAME} shapes and plot points — show it with gor.kar() first`);
+    vm.spend(text.length); vm.fs.push(text);
+  };
+  const triText = (v, what) => drawNum(v.x, what) + "," + drawNum(v.y, what) + "," + drawNum(v.z, what);
+  // a frame is one line of JSON, written the same way by both VMs
+  const drawFrame = vm => {
+    const line = '{"s":[' + vm.fs.join(",") + '],"p":[' + vm.fp.join(",") + "]}";
+    vm.fs = []; vm.fp = [];
+    if (vm.draw) vm.draw(line);
+  };
+
   // tal as 64-bit two's complement for the bit functions
   const shiftBad = n => rt("ArgumentError", `can't shift by ${n} places`);
   const shlZ = (x, n, vm) => {
@@ -557,7 +607,47 @@
     "math.atan2": a => Math.atan2(toR(a[0]), toR(a[1])),
     // ---- sums of exact lists
     "l.sumz": (a, t, vm) => { let s = 0n; for (const x of a[0]) { work1(vm, s, x); s = zres(s + x, vm); } return s; },
-    "l.sumq": (a, t, vm) => { let s = sefZ(0n); for (const x of a[0]) s = sefOf(s.n * x.d + x.n * s.d, s.d * x.d, vm); return s; }
+    "l.sumq": (a, t, vm) => { let s = sefZ(0n); for (const x of a[0]) s = sefOf(s.n * x.d + x.n * s.d, s.d * x.d, vm); return s; },
+    "v.make": a => new Tri(a[0], a[1], a[2]),
+    "v.x": a => a[0].x, "v.y": a => a[0].y, "v.z": a => a[0].z,
+    "v.add": a => new Tri(a[0].x + a[1].x, a[0].y + a[1].y, a[0].z + a[1].z),
+    "v.sub": a => new Tri(a[0].x - a[1].x, a[0].y - a[1].y, a[0].z - a[1].z),
+    "v.neg": a => new Tri(-a[0].x, -a[0].y, -a[0].z),
+    "v.scale": a => new Tri(a[0].x * a[1], a[0].y * a[1], a[0].z * a[1]),
+    "v.rscale": a => new Tri(a[0] * a[1].x, a[0] * a[1].y, a[0] * a[1].z),
+    "v.div": a => new Tri(a[0].x / a[1], a[0].y / a[1], a[0].z / a[1]),
+    "v.dot": a => a[0].x * a[1].x + a[0].y * a[1].y + a[0].z * a[1].z,
+    "v.cross": a => { const p = a[0], q = a[1]; return new Tri(p.y * q.z - p.z * q.y, p.z * q.x - p.x * q.z, p.x * q.y - p.y * q.x); },
+    "v.len": a => triLen(a[0]),
+    "v.unit": a => { const v = a[0], l = triLen(v); if (!(l > 0) || l === Infinity) throw rt("ArgumentError", `a tri of length ${fmtDouble(l)} has no direction`); return new Tri(v.x / l, v.y / l, v.z / l); },
+    "l.sumv": a => { let x = 0, y = 0, z = 0; for (const v of a[0]) { x += v.x; y += v.y; z += v.z; } return new Tri(x, y, z); },
+    "r.make": a => zarOf(a[0]),
+    "r.dek": a => zarDek(a[0]),
+    "r.tal": a => {
+      const r = a[0], lo = big(a[1]), hi = big(a[2]);
+      if (hi < lo) throw rt("ArgumentError", `ati!(${a[1]}, ${a[2]}) needs the first to be no bigger than the second`);
+      const n = hi - lo + 1n;
+      if (n <= 4294967296n) {
+        const m = Number(n), lim = Math.floor(4294967296 / m) * m;
+        let x = zarNext(r); while (x >= lim) x = zarNext(r);
+        return canon(lo + BigInt(x % m));
+      }
+      const lim = (18446744073709551616n / n) * n;
+      for (;;) { const x = (BigInt(zarNext(r)) << 32n) | BigInt(zarNext(r)); if (x < lim) return canon(lo + x % n); }
+    },
+    "r.gau": a => { const u1 = 1 - zarDek(a[0]), u2 = zarDek(a[0]); return Math.sqrt(-2 * Math.log(u1)) * Math.cos(TWO_PI * u2); },
+    "r.dir": a => { const z = 2 * zarDek(a[0]) - 1, ph = TWO_PI * zarDek(a[0]), q = Math.sqrt(Math.max(0, 1 - z * z)); return new Tri(q * Math.cos(ph), q * Math.sin(ph), z); },
+    "g.sphere": (a, t, vm) => { if (!(a[1] >= 0)) throw rt("ArgumentError", `a sphere's size must be 0 or more, not ${fmtDouble(a[1])}`); drawItem(vm, '["s",' + triText(a[0], "a sphere") + "," + drawNum(a[1], "a sphere") + ',"' + colourOf(a[2]) + '"]'); },
+    "g.box": (a, t, vm) => drawItem(vm, '["b",' + triText(a[0], "a box") + "," + triText(a[1], "a box") + ',"' + colourOf(a[2]) + '"]'),
+    "g.line": (a, t, vm) => drawItem(vm, '["l",' + triText(a[0], "a line") + "," + triText(a[1], "a line") + ',"' + colourOf(a[2]) + '"]'),
+    "g.point": (a, t, vm) => drawItem(vm, '["p",' + triText(a[0], "a point") + ',"' + colourOf(a[1]) + '"]'),
+    "g.frame": (a, t, vm) => drawFrame(vm),
+    "g.plot": (a, t, vm) => {
+      if (!/^[A-Za-z0-9 _.,:;()+\-*\/=<>!?%#&@^~[\]{}|]{1,64}$/.test(a[0])) throw rt("ArgumentError", "a plot's name must be 1 to 64 letters, digits, spaces or marks (no quotes or backslashes)");
+      if (vm.fs.length + vm.fp.length >= MAX_FRAME) throw rt("ArgumentError", `a frame can hold at most ${MAX_FRAME} shapes and plot points — show it with gor.kar() first`);
+      const text = '["' + a[0] + '",' + drawNum(a[1], "a plot point") + "," + drawNum(a[2], "a plot point") + "]";
+      vm.spend(text.length); vm.fp.push(text);
+    }
   };
   const BUILTIN_LIST = Object.keys(BUILTINS);
   // what the exact-number, bit and elementary built-ins take and give
@@ -574,7 +664,13 @@
     "zb.and": [["Z", "Z"], "Z"], "zb.or": [["Z", "Z"], "Z"], "zb.xor": [["Z", "Z"], "Z"], "zb.not": [["Z"], "Z"], "zb.shl": [["Z", "I"], "Z"],
     "zb.shr": [["Z", "I"], "Z"], "zb.count": [["Z"], "I"], "zb.len": [["Z"], "I"],
     "math.log": [["n"], "R"], "math.exp": [["n"], "R"], "math.sin": [["n"], "R"], "math.cos": [["n"], "R"], "math.tan": [["n"], "R"],
-    "math.atan": [["n"], "R"], "math.atan2": [["n", "n"], "R"]
+    "math.atan": [["n"], "R"], "math.atan2": [["n", "n"], "R"],
+    "v.make": [["R", "R", "R"], "V"], "v.x": [["V"], "R"], "v.y": [["V"], "R"], "v.z": [["V"], "R"], "v.add": [["V", "V"], "V"],
+    "v.sub": [["V", "V"], "V"], "v.neg": [["V"], "V"], "v.scale": [["V", "R"], "V"], "v.rscale": [["R", "V"], "V"], "v.div": [["V", "R"], "V"],
+    "v.dot": [["V", "V"], "R"], "v.cross": [["V", "V"], "V"], "v.len": [["V"], "R"], "v.unit": [["V"], "V"],
+    "r.make": [["I"], "G"], "r.dek": [["G"], "R"], "r.tal": [["G", "I", "I"], "I"], "r.gau": [["G"], "R"], "r.dir": [["G"], "V"],
+    "g.sphere": [["V", "R", "T"], "N"], "g.box": [["V", "V", "T"], "N"], "g.line": [["V", "V", "T"], "N"], "g.point": [["V", "T"], "N"],
+    "g.frame": [[], "N"], "g.plot": [["T", "R", "R"], "N"]
   };
   const BUILTIN_FNS = BUILTIN_LIST.map(n => BUILTINS[n]);
   const BUILTIN_ID = {};
@@ -619,13 +715,13 @@
     const types = types0.map((d, i) => {
       if (!d || typeof d !== "object" || Array.isArray(d)) fail(`type ${i} isn't a type`);
       const k = OWN(d, "k");
-      if (k === "int" || k === "real") {
+      if (k === "int" || k === "real" || k === "vec") {
         const u = OWN(d, "unit");
         if (u === undefined) return { k };
         if (typeof u !== "string" || u.length > 200) fail(`type ${i} has a bad unit`);
         return { k, unit: u };
       }
-      if (k === "bool" || k === "text" || k === "nothing" || k === "zan" || k === "sef") return { k };
+      if (k === "bool" || k === "text" || k === "nothing" || k === "zan" || k === "sef" || k === "rng") return { k };
       if (k === "list") { const e = OWN(d, "elem"); if (!isT(e)) fail(`type ${i} has a bad item type`); return { k, elem: e }; }
       if (k === "map") {
         const ky = OWN(d, "key"), v = OWN(d, "val");
@@ -707,7 +803,7 @@
       const d = types[i];
       return (REP[i] = d.k === "list" ? "L(" + rep(d.elem) + ")" : d.k === "map" ? "K(" + rep(d.key) + "|" + rep(d.val) + ")"
         : d.k === "fn" ? "F(" + d.params.map(rep).join(",") + ">" + rep(d.ret) + ")"
-        : d.k === "shape" ? "S" + i : { int: "I", real: "R", bool: "B", text: "T", nothing: "N", zan: "Z", sef: "Q" }[d.k]);
+        : d.k === "shape" ? "S" + i : { int: "I", real: "R", bool: "B", text: "T", nothing: "N", zan: "Z", sef: "Q", vec: "V", rng: "G" }[d.k]);
     };
     for (let i = 0; i < nT; i++) rep(i);
     const isList = r => r.startsWith("L(");
@@ -876,6 +972,7 @@
             const nm = BSIG[a], k = b, et = c;
             if (et !== -1) typ(et);
             if (nm === "io.input" && !needs.includes("input")) bad("it reads input but doesn't list input in needs");
+            if (nm.startsWith("g.") && !needs.includes("draw")) bad("it draws but doesn't list draw in needs");
             const need = { "io.input": 0, "math.pow": 2, "math.maxi": 2, "math.mini": 2, "math.maxr": 2, "math.minr": 2, "s.has": 2, "s.starts": 2, "s.ends": 2,
               "s.find": 2, "s.replace": 3, "s.repeat": 2, "s.split": 2, "l.has": 2, "l.find": 2, "l.join": 2, "l.add": 2, "l.insert": 3, "l.remove": 2 }[nm] ??
               (XSIG[nm] ? XSIG[nm][0].length : undefined);
@@ -900,6 +997,7 @@
                 "l.sumr": () => { if (!NUMR(e)) bad("sum needs numbers"); return "R"; },
                 "l.sumz": () => { if (e !== "Z") bad("sumz needs zan items"); return "Z"; },
                 "l.sumq": () => { if (e !== "Q") bad("sumq needs sef items"); return "Q"; },
+                "l.sumv": () => { if (e !== "V") bad("sumv needs tri items"); return "V"; },
                 "l.min": () => { if (!(NUMR(e) || e === "Z" || e === "Q")) bad("min needs numbers"); return e; },
                 "l.max": () => { if (!(NUMR(e) || e === "Z" || e === "Q")) bad("max needs numbers"); return e; }
               }[nm]();
@@ -913,7 +1011,7 @@
                 "s.replace": [["T", "T", "T"], "T"], "s.repeat": [["T", "I"], "T"], "s.split": [["T", "T"], "L(T)"], ...XSIG
               }[nm];
               for (let i = sig[0].length - 1; i >= 0; i--) { if (sig[0][i] === "n") num(); else want(sig[0][i]); }
-              push(sig[1]);
+              if (sig[1] !== "N") push(sig[1]);
             }
             break;
           }
@@ -1001,6 +1099,8 @@
       seed = verify(seed);
       this.types = seed.types; this.consts = seed.consts; this.fns = seed.fns;
       this.out = out; this.steps = 0; this.alloc = 0; this.xwork = 0;
+      this.draw = null; this.fs = []; this.fp = [];
+      this.jit = true;
     }
     // counts what a run creates in bulk, so one program can't take all the host's memory
     spend(n) { if ((this.alloc += n) > MAX_ALLOC) throw rt("OutOfMemoryError", "this program has made more than 536870912 characters and items — it ran out of memory"); }
@@ -1016,8 +1116,20 @@
       let frame = { fn, locals, pc: 0, callLine: 0 };
       frames.push(frame);
       const bad = (kind, msg) => { throw rt(kind, msg); };
+      const useJit = this.jit, js = { stack, sp: 0, steps: 0, pc: 0, locals: null, limit, bad, at: 0, go: 0 };
       try {
         for (;;) {
+          // the fast path runs this function from here until it reaches a call, a return or the end
+          if (useJit && fn.jit !== null) {
+            let jf = fn.jit;
+            if (jf === undefined) jf = fn.jit = jitCompile(fn);
+            if (jf && jf.rix[pc] >= 0) {
+              js.sp = sp; js.steps = steps; js.pc = pc; js.locals = locals;
+              try { do jf.parts[jf.rix[js.pc]](js, this); while (js.go === 1 && jf.rix[js.pc] >= 0); }
+              catch (e) { at = js.at; steps = js.steps; sp = js.sp; throw e; }
+              sp = js.sp; steps = js.steps; pc = js.pc;
+            }
+          }
           at = pc;
           if (++steps > limit) bad("StepLimit", `stopped after ${limit.toLocaleString("en")} steps`);
           switch (code[pc]) {
@@ -1238,6 +1350,75 @@
     }
   }
 
+  // ===================================================================== the fast path
+  // Each function of a verified seed can be turned into one JavaScript function. Its code for every
+  // instruction is the interpreter's own code for that instruction, taken from run() below, with
+  // the instruction's operands written in as numbers, so it does exactly the same thing: the same
+  // results, the same step count, the same errors on the same lines. Calls, returns and function
+  // values go back to the interpreter, which keeps the call stack. Only whole numbers from verified
+  // code are ever written into the generated text, so no program can put code of its own there.
+  // Where a host forbids generating code (some web pages do), everything simply runs interpreted.
+  let jitCases = null, jitOK = null;
+  // a direct eval, so the generated code sees this file's helpers (addI, fmtV, BUILTIN_FNS, ...)
+  const jitEval = src => eval(src);
+  function jitSetup() {
+    if (jitOK !== null) return jitOK;
+    try { if (jitEval("(function () { return 7; })")() !== 7) throw 0; } catch (e) { return (jitOK = false); }
+    const t = VM.prototype.run.toString();
+    const a = t.indexOf("switch (code[pc]) {"), b = t.indexOf("            default: throw new Error(`unknown instruction");
+    if (a < 0 || b < 0) return (jitOK = false);
+    jitCases = {};
+    for (const part of t.slice(a + 19, b).split(/\n(?=            case [A-Z])/)) {
+      const m = /^\s*((?:case [A-Z0-9_]+: )+)/.exec(part);
+      if (!m) continue;
+      const body = part.slice(m[0].length).split("\n").filter(l => !/^\s*\/\//.test(l)).join("\n");
+      for (const lab of m[1].match(/case [A-Z0-9_]+:/g)) jitCases[OP[lab.slice(5, -1)]] = body;
+    }
+    return (jitOK = true);
+  }
+  const JIT_STOP = /\b(frames|frame|fn|fns|code|return)\b/;
+  // V8 only optimises functions up to a certain size, so a long function is cut into regions of
+  // JIT_REGION instructions, each its own JavaScript function; a jump to another region goes there
+  const JIT_REGION = 120;
+  function jitCompile(fn) {
+    if (!jitSetup()) return null;
+    const code = fn.code, pcs = [], ix = new Int32Array(code.length + 1).fill(-1), rix = new Int32Array(code.length + 1).fill(-1);
+    // instructions are numbered 0, 1, 2, ... so that each region's switch is a dense jump table
+    for (let p = 0; p < code.length; p += ARITY[code[p]] + 1) { ix[p] = pcs.length; rix[p] = Math.floor(pcs.length / JIT_REGION); pcs.push(p); }
+    const parts = [];
+    for (let r0 = 0; r0 < pcs.length; r0 += JIT_REGION) {
+      const cases = [];
+      for (const p of pcs.slice(r0, r0 + JIT_REGION)) {
+        const op = code[p], len = ARITY[op] + 1;
+        let body = jitCases[op];
+        if (body !== undefined) {
+          body = body.replace(/code\[pc \+ (\d+)\]/g, (m, k) => String(code[p + +k])).replace(/code\[pc\]/g, String(op)).replace(/\bthis(?=\.[A-Za-z_]|\))/g, "vm")
+            .replace(/\btake\(([^()]*)\)/g, (m, n) => `(sp -= (${n}), stack.slice(sp, sp + (${n})))`);
+          if (JIT_STOP.test(body)) body = undefined;
+        }
+        if (body === undefined) { cases.push(`case ${ix[p]}: st.pc = ${p}; st.sp = sp; st.steps = steps; st.go = 0; return;`); continue; }
+        // the instruction's last "pc += len; break;" falls through to the next instruction instead
+        const end = `pc += ${len}; break;`, at = body.lastIndexOf(end);
+        if (at >= 0 && /^\s*\}?\s*$/.test(body.slice(at + end.length))) body = body.slice(0, at) + `pc += ${len};` + body.slice(at + end.length);
+        cases.push(`case ${ix[p]}: { at = ${p}; if (++steps > limit) bad("StepLimit", \`stopped after \${limit.toLocaleString("en")} steps\`); ${body.trim()}\n }`);
+      }
+      // pc is outside this region (a jump, or the region's end): the caller goes on from there
+      const src = `(function (IX, R) { return function jitted(st, vm) {
+        const stack = st.stack, locals = st.locals, consts = vm.consts, types = vm.types, out = vm.out, limit = st.limit, bad = st.bad;
+        let sp = st.sp, steps = st.steps, pc = st.pc, at = pc, sv;
+        try {
+          for (;;) switch (IX[pc]) {
+            ${cases.join("\n            ")}
+            default: st.pc = pc; st.sp = sp; st.steps = steps; st.go = 1; return;
+          }
+        } catch (e) { st.at = at; st.sp = sp; st.steps = steps; throw e; }
+      }; })`;
+      try { parts.push(jitEval(src)(ix)); }
+      catch (e) { if (typeof process !== "undefined" && process.env.INDIGENT_JIT_DEBUG) console.error("fast path: " + fn.name + ": " + e.message); return null; }
+    }
+    return { parts, rix };
+  }
+
   // ===================================================================== disassembler
   function disassemble(seed) {
     seed = verify(seed);
@@ -1368,7 +1549,9 @@
     const granted = (opts && opts.grant) || [];
     const missing = verify(seed).needs.filter(a => !granted.includes(a));
     if (missing.length) return { ok: false, phase: "grant", kind: "NotGranted", error: `it needs ${missing.join(" and ")}, which ${missing.length > 1 ? "weren't" : "wasn't"} granted`, missing, line: 0, trace: [], steps: 0 };
-    try { vm.run(opts && opts.maxSteps); return { ok: true, steps: vm.steps }; }
+    vm.draw = (opts && opts.draw) || null;
+    if (opts && opts.jit === false) vm.jit = false;
+    try { vm.run(opts && opts.maxSteps); if (vm.fs.length || vm.fp.length) drawFrame(vm); return { ok: true, steps: vm.steps }; }
     catch (e) {
       if (e instanceof RuntimeError) return { ok: false, phase: "runtime", kind: e.kind, error: e.message, line: e.line, trace: e.trace || [], steps: vm.steps };
       throw e;
@@ -1422,7 +1605,14 @@
       };
       const t0 = Date.now();
       let r;
-      try { r = run(m.data.src, out, { input: m.data.input || "", grant: ["input", "output"] }); }
+      // what a program draws goes to the page one frame at a time, up to 64 MB in all
+      let drawn = 0;
+      const draw = line => {
+        drawn += line.length;
+        if (drawn > 64 * 1024 * 1024) throw new RuntimeError("OutputLimit", "stopped: the program drew more than 64 MB of frames", undefined);
+        flush(); self.postMessage({ type: "frame", line });
+      };
+      try { r = run(m.data.src, out, { input: m.data.input || "", grant: ["input", "output", "draw"], draw }); }
       catch (e) { r = { ok: false, phase: "internal", error: String(e && e.message || e) }; }
       flush();
       self.postMessage(Object.assign({ type: "done", ms: Date.now() - t0 }, r));
@@ -1434,7 +1624,7 @@
     const fs = require("fs"), path = require("path");
     useCompiler(JSON.parse(fs.readFileSync(path.join(__dirname, "compiler.seed"), "utf8")));
     const [cmd, file, ...rest] = process.argv.slice(2);
-    const usage = "Usage: node indigent.js run|build|dis|verify|reproduce file.ind|file.seed [input text] [-o out.seed] [--max-steps N] [--allow input] [--raw-output]";
+    const usage = "Usage: node indigent.js run|build|dis|verify|reproduce file.ind|file.seed [input text] [-o out.seed] [--max-steps N] [--allow input] [--scene frames.jsonl] [--raw-output]";
     if (!cmd || !file) { console.error(usage); process.exit(2); }
     const raw = fs.readFileSync(file, "utf8");
     // the seed exactly as a file holds it: the file itself, or what the compiler writes for a source file
@@ -1452,14 +1642,20 @@
     const maxSteps = mi >= 0 ? +rest.splice(mi, 2)[1] : undefined;
     const ai = rest.indexOf("--allow");
     const allowed = ai >= 0 ? rest.splice(ai, 2)[1].split(",") : [];
+    const si = rest.indexOf("--scene");
+    const sceneFile = si >= 0 ? rest.splice(si, 2)[1] : null;
     const ri = rest.indexOf("--raw-output");
     const rawOut = ri >= 0 && !!rest.splice(ri, 1);
     if (cmd === "run") {
       // output is granted on the command line; input is granted by giving input text or --allow input
       const input = rest.join(" ");
-      const grant = ["output"].concat(input !== "" || allowed.includes("input") ? ["input"] : []);
-      const r = runSeed(getSeed(), s => process.stdout.write(rawOut ? s : safeText(s)), { input, maxSteps, grant });
-      if (r.phase === "grant") r.hint = " — on the command line, give input text after the file name, or add --allow input";
+      const grant = ["output"].concat(input !== "" || allowed.includes("input") ? ["input"] : [], sceneFile ? ["draw"] : []);
+      // with --scene, every frame the program draws is one line of JSON in that file
+      let sfd = null;
+      const draw = sceneFile ? line => { if (sfd === null) sfd = fs.openSync(sceneFile, "w"); fs.writeSync(sfd, line + "\n"); } : null;
+      const r = runSeed(getSeed(), s => process.stdout.write(rawOut ? s : safeText(s)), { input, maxSteps, grant, draw });
+      if (sfd !== null) fs.closeSync(sfd);
+      if (r.phase === "grant") r.hint = r.missing && r.missing.includes("draw") ? " — on the command line, add --scene frames.jsonl to save what it draws" : " — on the command line, give input text after the file name, or add --allow input";
       if (!r.ok) { console.error(errorText(r)); process.exitCode = 1; }
     } else if (cmd === "dis") console.log(disassemble(getSeed()));
     else if (cmd === "verify") {

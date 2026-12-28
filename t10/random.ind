@@ -1,0 +1,32 @@
+~ zar: seeded random numbers, the same on every VM
+ven r : zar(1)
+kan [r.ses!() pas i ov 0 tai 4]
+kan [r.ati!(1, 6) pas i ov 0 tai 12]
+kan [r.gau!() pas i ov 0 tai 3]
+kan r.yon!()
+kan nu.ab(r.yon!())
+ven q : zar(-1)
+kan q.ses!()
+ven w : zar(9223372036854775807)
+kan w.ati!(-9223372036854775808, 9223372036854775807)
+kan w.ati!(0, 4294967296)
+kan w.ati!(7, 7)
+ven a : zar(42)
+ven b : zar(42)
+kan a.ses!() = b.ses!()
+sil inside : 0
+ven m : zar(5)
+pas i ov 0 tai 2000
+    zo m.ses!() < 0.25 ka inside : inside + 1
+kan inside
+sil sum : 0.0
+sil sq : 0.0
+pas i ov 0 tai 2000
+    ven g : m.gau!()
+    sum : sum + g
+    sq : sq + g * g
+kan nu.ab(sum / 2000.0) < 0.1
+kan nu.ab(sq / 2000.0 - 1.0) < 0.1
+kan r
+sil d zar
+kan d.ses!() = zar(0).ses!()

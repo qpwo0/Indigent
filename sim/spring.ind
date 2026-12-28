@@ -1,0 +1,47 @@
+~ A damped spring, with units checked by the compiler: m x'' = -k x - c x'.
+~ Solved with RK4 and compared at every step with the exact answer.
+mira s
+mira m
+mira kg
+mira N : 1 kg*m/s^2
+ven mass : 2.0 kg
+ven k : 50.0 N/m
+ven c : 1.2 kg/s
+ven x0 : 0.3 m
+
+~ the state, and how fast it changes
+kel St
+    x dek m
+    v dek m/s
+kel Rate
+    dx dek m/s
+    dv dek m/s^2
+
+olo rate(q St, mass dek kg, k dek N/m, c dek kg/s) ru Rate : Rate(dx: q.v, dv: (0.0 N - k * q.x - c * q.v) / mass)
+olo ahead(q St, r Rate, h dek s) ru St : St(x: q.x + r.dx * h, v: q.v + r.dv * h)
+
+~ the exact answer for an under-damped spring that starts at rest
+olo exact(t dek s, x0 dek m, mass dek kg, k dek N/m, c dek kg/s) ru dek m
+    ven gt : c / (2.0 * mass) * t
+    ven w0 : nu.kar(k / mass)
+    ven wd : nu.kar(w0 * w0 - c * c / (4.0 * mass * mass))
+    ven wt : wd * t
+    tem x0 * nu.ekp(0.0 - gt) * (nu.kos(wt) + gt / wt * nu.sen(wt))
+
+ven h : 0.01 s
+sil q : St(x: x0, v: 0.0 m/s)
+sil t : 0.0 s
+sil worst : 0.0 m
+pas i ov 1 ta 1000
+    ven k1 : rate(q, mass, k, c)
+    ven k2 : rate(ahead(q, k1, h / 2.0), mass, k, c)
+    ven k3 : rate(ahead(q, k2, h / 2.0), mass, k, c)
+    ven k4 : rate(ahead(q, k3, h), mass, k, c)
+    q : St(x: q.x + (k1.dx + 2.0 * k2.dx + 2.0 * k3.dx + k4.dx) * (h / 6.0), v: q.v + (k1.dv + 2.0 * k2.dv + 2.0 * k3.dv + k4.dv) * (h / 6.0))
+    t : t + h
+    worst : nu.mak(worst, nu.ab(q.x - exact(t, x0, mass, k, c)))
+    zo i % 5 = 0
+        gor.ciz("RK4", t / 1.0 s, q.x / 1.0 m)
+        gor.ciz("exact", t / 1.0 s, exact(t, x0, mass, k, c) / 1.0 m)
+kan "after [t], x = [q.x]; the exact answer is [exact(t, x0, mass, k, c)]"
+kan "the largest difference over the whole run was [worst]"

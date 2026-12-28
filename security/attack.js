@@ -17,7 +17,7 @@ function attempt(seed, opts = {}) {
   let out = 0;
   try {
     const sd = typeof seed === "string" ? seed : JSON.stringify(seed);
-    const r = S.runSeed(JSON.parse(sd), s => { out += s.length; }, { maxSteps: 2000000, grant: ["input", "output"], ...opts });
+    const r = S.runSeed(JSON.parse(sd), s => { out += s.length; }, { maxSteps: 2000000, grant: ["input", "output", "draw"], draw: l => { out += l.length; }, input: '#12345"]],["x', ...opts });
     if (r.ok) return "ran";
     if (r.phase === "load") return "rejected";
     if (r.kind === "StepLimit") return "budget";
@@ -112,7 +112,28 @@ addZ("sef rep claimed as zan", s => { for (const t of s.types) if (t.k === "sef"
 addZ("zan type claimed as tal", s => { for (const t of s.types) if (t.k === "zan") t.k = "int"; });
 addZ("sef type claimed as dek", s => { for (const t of s.types) if (t.k === "sef") t.k = "real"; });
 addZ("zan constant swapped for sef", s => { const i = zi(s), j = qi(s); if (i >= 0 && j >= 0) [s.consts[i], s.consts[j]] = [s.consts[j], s.consts[i]]; });
+// simulation (seed format 7): tri and zar confused with other kinds, drawing without the ability
+const vbase = S.seedOf('ven v : tri(1.0, 2.0, 3.0)\nven r : zar(5)\nkan v + v\nkan r.ses!()\ngor.top(v, 1.0, "red")');
+const addV = (name, fn) => { const s = clone(vbase); const r = fn(s); cases.push([name, r === undefined ? s : r]); };
+addV("tri claimed as dek", s => { for (const t of s.types) if (t.k === "vec") t.k = "real"; });
+addV("dek claimed as tri", s => { for (const t of s.types) if (t.k === "real") t.k = "vec"; });
+addV("tri claimed as zar", s => { for (const t of s.types) if (t.k === "vec") t.k = "rng"; });
+addV("zar claimed as a list", s => { for (const t of s.types) if (t.k === "rng") { t.k = "list"; t.elem = 0; } });
+addV("drawing with draw taken out of needs", s => { s.needs = s.needs.filter(a => a !== "draw"); });
+addV("an ability nobody knows", s => { s.needs.push("network"); });
+addV("a tri with a unit that is too long", s => { for (const t of s.types) if (t.k === "vec") t.unit = "m".repeat(300); });
 const progs = [
+  ["one frame with too many shapes", 'pas i ov 0 tai 100001\n    gor.nok(tri(0.0, 0.0, 0.0), "red")'],
+  ["endless frames (memory bomb)", 'lum ya\n    pas i ov 0 tai 1000\n        gor.top(tri(1.0, 2.0, 3.0), 1.0, "blue")\n    gor.kar()'],
+  // the input holds a quote and brackets, to try to break out of the frame's JSON
+  ["colour that tries to break the frame text", 'gor.top(tri(0.0, 0.0, 0.0), 1.0, kiri())'],
+  ["plot name that tries to break the frame text", 'gor.ciz(kiri(), 1.0, 2.0)'],
+  ["drawing at nan", 'gor.top(tri(0.0 / 0.0, 0.0, 0.0), 1.0, "red")'],
+  ["drawing at infinity", 'gor.cig(tri(1.0 / 0.0, 0.0, 0.0), tri(0.0, 0.0, 0.0), "red")'],
+  ["sphere of negative size", 'gor.top(tri(0.0, 0.0, 0.0), -1.0, "red")'],
+  ["random range of every tal", 'ven r : zar(1)\nkan r.ati!(-9223372036854775808, 9223372036854775807)'],
+  ["unit vector of a tiny tri", 'kan nu.yon(tri(1e-320, 0.0, 0.0))'],
+  ["unit vector of an infinite tri", 'kan nu.yon(tri(1.0 / 0.0, 0.0, 0.0))'],
   ["zan doubling (size bomb)", 'sil z : 2 tu zan\nlum ya\n    z : z * z'],
   ["zan power bomb", 'kan nu.pot(3 tu zan, 9223372036854775807)'],
   ["zan shift bomb", 'kan nu.sol(1 tu zan, 9223372036854775807)'],
@@ -149,7 +170,7 @@ for (const [name, seed] of cases) {
 // random corruption of real seeds
 const N = +process.argv[2] || 0;
 if (N) {
-  const pool = ["t5", "t7", "t8", "t9"].flatMap(d => fs.readdirSync(path.join(__dirname, "..", d)).filter(f => f.endsWith(".ind")).map(f => { try { return S.seedOf(fs.readFileSync(path.join(__dirname, "..", d, f), "utf8")); } catch (e) { return null; } })).filter(Boolean);
+  const pool = ["t5", "t7", "t8", "t9", "t10"].flatMap(d => fs.readdirSync(path.join(__dirname, "..", d)).filter(f => f.endsWith(".ind")).map(f => { try { return S.seedOf(fs.readFileSync(path.join(__dirname, "..", d, f), "utf8")); } catch (e) { return null; } })).filter(Boolean);
   let rnd = 12345; const R = n => { rnd = (rnd * 1103515245 + 12345) % 2147483648; return rnd % n; };
   const tally = {}; const crashes = {};
   for (let i = 0; i < N; i++) {
@@ -161,7 +182,7 @@ if (N) {
       else if (pick === 1) f.params = f.params + R(3) - 1;
       else if (pick === 2 && f.ptypes.length) f.ptypes[R(f.ptypes.length)] = R(s.types.length + 2) - 1;
       else if (pick === 3) f.ret = R(s.types.length + 2) - 1;
-      else if (pick === 4 && s.types.length) { const t = s.types[R(s.types.length)]; if (t.k === "list") t.elem = R(s.types.length); else if (t.k === "map") t[R(2) ? "key" : "val"] = R(s.types.length); else if (t.k === "fn") { if (t.params.length && R(2)) t.params[R(t.params.length)] = R(s.types.length); else t.ret = R(s.types.length); } else if (t.k === "shape" && t.fields.length) t.fields[0][1] = R(s.types.length); else t.k = ["int", "real", "text", "bool", "list", "map", "fn", "zan", "sef"][R(9)]; }
+      else if (pick === 4 && s.types.length) { const t = s.types[R(s.types.length)]; if (t.k === "list") t.elem = R(s.types.length); else if (t.k === "map") t[R(2) ? "key" : "val"] = R(s.types.length); else if (t.k === "fn") { if (t.params.length && R(2)) t.params[R(t.params.length)] = R(s.types.length); else t.ret = R(s.types.length); } else if (t.k === "shape" && t.fields.length) t.fields[0][1] = R(s.types.length); else t.k = ["int", "real", "text", "bool", "list", "map", "fn", "zan", "sef", "vec", "rng"][R(11)]; }
       else if (pick === 5 && s.consts.length) s.consts[R(s.consts.length)] = [1, "x", true, null, [], {}, { tal: "9223372036854775807" }, { tal: "x" }, { zan: "123456789012345678901234567890" }, { zan: "-0" }, { sef: "3/4" }, { sef: "4/6" }, { sef: "1/0" }][R(13)];
       else if (pick === 6) f.lines.pop();
       else s.fns.push(JSON.parse(JSON.stringify(f)));

@@ -1,0 +1,38 @@
+~ Ripples on a pond: the wave equation u_tt = c^2 (u_xx + u_yy) on a 48 x 48 grid, stepped
+~ with the leapfrog scheme. Two drops fall in; the waves spread, cross and bounce off the edges.
+ven n : 48
+ven cc : 0.25                        ~ (c dt / dx)^2: below 1/2, so the scheme is stable
+sil now [[dek]] : pila(n, pila(n, 0.0))
+sil before [[dek]] : pila(n, pila(n, 0.0))
+olo drop(u [[dek]], ci tal, cj tal, depth dek)
+    pas i ov 1 tai u.lar - 1
+        pas j ov 1 tai u.lar - 1
+            ven d2 : ((i - ci) * (i - ci) + (j - cj) * (j - cj)) tu dek
+            u[i][j] : u[i][j] - depth * nu.ekp(0.0 - d2 / 6.0)
+drop(now, 14, 16, 1.0)
+drop(now, 32, 30, 0.7)
+before : [[v pas v ov row] pas row ov now]
+olo energy(u [[dek]], w [[dek]], cc dek) ru dek
+    sil e : 0.0
+    pas i ov 1 tai u.lar - 1
+        pas j ov 1 tai u.lar - 1
+            ven ut : u[i][j] - w[i][j]
+            ven ux : u[i + 1][j] - u[i][j]
+            ven uy : u[i][j + 1] - u[i][j]
+            e : e + ut * ut + cc * (ux * ux + uy * uy)
+    tem e
+pas step ov 0 tai 360
+    sil next [[dek]] : pila(n, pila(n, 0.0))
+    pas i ov 1 tai n - 1
+        pas j ov 1 tai n - 1
+            next[i][j] : 2.0 * now[i][j] - before[i][j] + cc * (now[i - 1][j] + now[i + 1][j] + now[i][j - 1] + now[i][j + 1] - 4.0 * now[i][j])
+    before : now
+    now : next
+    zo step % 6 = 0
+        pas i ov 0 tai n sal 2
+            pas j ov 0 tai n sal 2
+                ven hgt : now[i][j]
+                gor.top(tri(i tu dek - 23.5, 3.0 * hgt, j tu dek - 23.5), 0.55, zo hgt > 0.02 ka "#7fcbe9" zal zo hgt < -0.02 ka "#1f4f9a" zal "#3e63dd")
+        gor.ciz("energy", step tu dek, energy(now, before, cc))
+        gor.kar()
+kan "the wave energy after 360 steps: [energy(now, before, cc)]"

@@ -30,7 +30,7 @@ people matched, and they also write and run code on people's behalf, which opens
 | **AI-driven bug hunting**: agents that read code, fuzz it and confirm bugs at machine speed | Indigent runs the same methods against itself first. Its attack, fuzzing and differential suites below generate tens of thousands of hostile inputs and random programs, and the trusted core is small enough to audit: one compiler written in Indigent, and two short VMs that must agree with each other. |
 | **Trojan Source and hidden text**: direction-changing, zero-width and invisible "tag" characters that make code look different to people and AI reviewers from what actually runs | **The source gate** refuses all of them anywhere in a program, comments and texts included, with the exact line, column and character. Names in code are plain ASCII, so look-alike letters (homoglyphs) can't disguise them. |
 | **Prompt injection through output**: a program's output that carries terminal escape codes or hidden instructions for an AI agent reading it | **Safe output**: both command lines show control, direction-changing and invisible characters as visible `\u{...}` escapes unless `--raw-output` is given. The playground does the same. |
-| **AI agents running untrusted code** with whatever the host process can do | **Abilities**: a program can do nothing outside its own memory unless its seed lists the ability and the host grants it. Nothing is granted by default. Today the abilities are `input` and `output`; the verifier refuses a seed that uses one it doesn't list, and a VM refuses a seed that names an ability it doesn't know. `verify` shows what a program can do before it runs. |
+| **AI agents running untrusted code** with whatever the host process can do | **Abilities**: a program can do nothing outside its own memory unless its seed lists the ability and the host grants it. Nothing is granted by default. Today the abilities are `input`, `output` and `draw`; the verifier refuses a seed that uses one it doesn't list, and a VM refuses a seed that names an ability it doesn't know. `verify` shows what a program can do before it runs. |
 | **Slopsquatting**: attackers publish packages under names that AI assistants invent | Indigent has no package registry and no way to fetch code by name. If modules are ever added, they must be named by the SHA-256 of their content, never by a name someone can register. |
 | **Quantum computers** breaking today's signatures | Indigent's trust doesn't rest on signatures at all. **`reproduce`** proves a seed is exactly what its source compiles to by building it again, and `security/ddc.js` does the same for the compiler with an independent toolchain. Both rely only on rebuilding and on SHA-256, which large quantum computers weaken far less than the public-key signatures they break. If releases are signed one day, the plan is NIST's hash-based SLH-DSA (FIPS 205). |
 
@@ -111,7 +111,35 @@ elementary functions) have exact signatures in both VMs. Three rules keep them s
 Building these tests found a real Java bug: shifting a `zan` left by a count near 2^63 overflowed the
 size check and returned 0 instead of stopping. It is fixed, and the case is in the attack suite.
 
-The compiler's own 370 KB seed is verified in about 9 ms. Building the verifier caught one real
+Seed format 7 adds simulation. `tri` (a 3D vector of `dek`, which may carry a unit) and `zar` (a
+seeded random number generator) are new kinds the verifier tracks like the others, so a `tri` can
+never be used where a `dek` must be, nor a `zar` where a list must be. The 26 new built-ins have
+exact signatures in both VMs. What makes them safe and identical:
+
+- **Drawing is an ability.** The `gor` built-ins (spheres, boxes, lines, points, frames and plot
+  points) work only in a seed that lists `draw` and a host that grants it; the verifier refuses a
+  seed that draws without listing it. A frame is one line of JSON that the VM writes itself, the
+  same way in both VMs. Nothing a program supplies goes into it as text except checked parts: a
+  colour must be a known name or `#rrggbb`, a plot's name may hold only letters, digits, spaces and
+  plain marks (no quotes or backslashes), and every number must be finite. A frame holds at most
+  100,000 shapes and plot points, and every one counts against the run's memory budget; the
+  playground also stops a program that draws more than 64 MB.
+- **The same bits everywhere.** `tri` arithmetic is written out in one fixed order in both VMs.
+  `zar` is xoshiro128** seeded by splitmix32 in 32-bit integer steps that JavaScript and Java do
+  alike; `ati!(a, b)` draws without bias by rejection, over any range of `tal`; `gau!()` and
+  `yon!()` use the elementary functions that already give identical bits.
+- **The fast path changes nothing but speed.** The JavaScript VM compiles each function of a
+  verified seed to JavaScript on the fly. The code for each instruction is the interpreter's own,
+  copied from it with the instruction's operands written in, so the results, step counts, errors
+  and their lines are the same; calls and returns go back to the interpreter, which keeps the call
+  stack and its depth limit. Only whole numbers taken from verified code are written into the
+  generated text, never text from the program, so a seed cannot get code of its own run. Where a
+  host forbids generating code, everything runs interpreted. Every suite below ran with it on, and
+  the Java VM, which has no fast path, agreed with it everywhere. Building it caught one real bug
+  before release: a substitution meant for the word `this` in code also changed it inside an error
+  message, which the comparison with Java found.
+
+The compiler's own 393 KB seed is verified in about 26 ms. Building the verifier caught one real
 inconsistency in the compiler: loop counters were advanced with real-number addition. They now use
 checked whole-number addition.
 
@@ -124,6 +152,8 @@ node t6test.js              # 30 unit and range cases
 node t7test.js              # 31 cases for kors, olo values, gatherings, ov, defaults and named values, on both VMs
 node t8test.js              # 26 cases for 64-bit tal, exact comparisons and numbers as ya or nai, on both VMs
 node t9test.js              # 28 cases for zan, sef, bits and elementary functions, with their errors, on both VMs
+node t10test.js             # 23 cases for tri, zar, exponents and derived-unit roots, with their errors, on both VMs
+node sim/run_sims.js        # ten simulations: the same text and the same frames on both VMs
 node javatest.js            # 125 cases: the Java and JavaScript VMs give identical results
 node security/ddc.js        # the trusting-trust check
 node security/attack.js 20000            # hostile seeds and programs, then 20,000 corrupted seeds
@@ -139,6 +169,7 @@ node indigent.js reproduce program.seed program.ind   # prove a seed is what its
 
 Results when this version was made:
 
+- **Simulation (seed format 7):** all 17 new hand-made attacks behave as intended: `tri` and `zar` types claimed as other kinds, a seed that draws with `draw` taken out of its needs, an unknown ability and an overlong unit are refused; a frame with too many shapes, endless frames, colours and plot names that try to break out of the frame's JSON, drawing at nan or infinity, negative sizes and unit vectors of tiny or infinite `tri` all stop cleanly. Across 20,000 corrupted seeds, now drawn also from the `t10` programs and with `tri` and `zar` kinds mixed in, there were no host crashes and no VM faults. Both VMs gave identical results on all 2,117 hostile and corrupted format-7 seeds, and on the ten simulations, frames included.
 - **Exact numbers (seed format 6):** all 26 new hand-made attacks behave as intended: 13 forged `zan` and `sef` constants (letters, spaces, leading zeros, a bottom of 0 or below it, two million digits, the wrong JSON kind) and 5 type confusions (a `zan` claimed as a `sef` or `tal`, a `sef` as a `dek`, constants swapped) are all refused; squaring, power, shift and fraction bombs, a fraction whose bottom keeps growing, a two-million-digit text read as a `zan` and a 64-bit shift past 63 bits all stop cleanly. Across 20,000 corrupted seeds, now drawn also from the `t9` programs and with exact constants and kinds mixed in, there were no host crashes and no VM faults. Both VMs gave identical results on all 2,100 hostile and corrupted format-6 seeds. In 6,000 lines of random exact arithmetic (powers, gcds, square roots, bit functions, comparisons, floors and correctly rounded conversions on numbers of up to 80 digits), Python, the JavaScript VM and the Java VM agreed on every line. The 12 programs that check *The edge of mathematics* (see `research/.../edge-of-mathematics/indigent/`) give identical output on both VMs.
 - **Hostile seeds:** all 74 hand-made attacks before format 6 behave as intended. Every malformed, type-confused or undeclared-ability seed is refused before it runs, and memory bombs, endless loops and self-holding values stop cleanly. The 21 added for seed format 4 include kors keyed by decimals, kor and function types that contain themselves, a type whose written form doubles 40 times, function values made from the top level, calls of numbers as functions, and compared functions: all refused. The 11 added for seed format 5 include out-of-range, signed, padded and mistyped `tal` constants, `TOREAL` and `WIDEN` on the wrong kinds of values, a `dek` passed where a `tal` must be (all refused), and 64-bit overflow, inexact widening and positions near 2^63 (all stopped cleanly).
 - **Corrupted seeds:** across 20,000 randomly corrupted seeds, drawn from programs that use kors, function values and 64-bit numbers, there were no host crashes and no VM faults.

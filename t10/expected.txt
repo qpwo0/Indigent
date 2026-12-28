@@ -1,0 +1,122 @@
+### numbers.ind (exit 0)
+6.674e-11
+299800000
+1
+1500
+-0.00025
+0
+1/80
+5
+5 1/s
+0.06324555320336758 km
+3 m
+
+### random.ind (exit 0)
+[0.5686059948349658, 0.8893939367683266, 0.4705824180198359, 0.35296769838967534]
+[2, 3, 1, 1, 2, 1, 2, 3, 6, 6, 6, 2]
+[0.9581289031047864, 1.0024957479486027, -0.8837778779388088]
+(-0.13328898149935642, 0.8590245653726186, -0.4942781033965069)
+1
+0.4772566904219314
+6624191957812669232
+3493804816
+7
+ya
+480
+ya
+ya
+zar
+ya
+
+### vectors.ind (exit 0)
+(-1, 2.5, 6)
+(3, 1.5, -2)
+(-1, -2, -2)
+(2, 4, 4)
+(3, 6, 6)
+(0.25, 0.5, 0.5)
+3
+7
+(7, -8, 4.5)
+ya
+(0.3333333333333333, 0.6666666666666666, 0.6666666666666666)
+1
+5
+ya
+ya
+(0, 4.5, 8)
+(3, 0, 4) m
+(6, 6, 0) m
+(4, 1, 4) m
+5 m
+6 m^2/s
+(-8, 8, 6) m^2/s
+3 m
+(0.003, 0, 0.004) km^2
+the arrow is (3, 0, 4) m
+(0, 0, 0) m
+infinity
+(0.30000000000000004, 0.30000000000000004, 0.3)
+(1, 2, 3)
+
+### error case 1 (exit 1)
+prog.ind:3:32: error: '+' needs both tri in the same unit, but found tri m and tri s
+
+### error case 2 (exit 1)
+prog.ind:1:24: error: '*' of two tri isn't defined — use nu.nok(a, b) for the dot product, or nu.kru(a, b) for the cross product
+
+### error case 3 (exit 1)
+prog.ind:1:9: error: a number can't be divided by a tri
+
+### error case 4 (exit 1)
+prog.ind:1:24: error: '<' doesn't work on tri and tri
+
+### error case 5 (exit 1)
+Indigent stopped on line 1 (bad value):
+a tri of length 0 has no direction
+
+### error case 6 (exit 1)
+prog.ind:2:19: error: a part of this tri needs a unit (m), but this number has none — write it like 5.0 m
+
+### error case 7 (exit 1)
+prog.ind:1:8: error: tri takes three numbers: tri(x, y, z)
+
+### error case 8 (exit 1)
+prog.ind:1:26: error: .ord() works on lists of tal, dek, zan, sef or ser, not [tri]
+
+### error case 9 (exit 1)
+Indigent stopped on line 1 (bad value):
+ati!(6, 1) needs the first to be no bigger than the second
+
+### error case 10 (exit 1)
+prog.ind:1:15: error: 'ses' moves the zar on to its next number, so write the !: .ses!(...)
+
+### error case 11 (exit 1)
+prog.ind:1:17: error: a zar has no 'toss' — it has ses!() (a dek from 0 up to 1), ati!(a, b) (a whole number from a to b), gau!() (a normal dek) and yon!() (a direction)
+
+### error case 12 (exit 1)
+prog.ind:1:9: error: expected tal but found dek — convert with tu tal (drops the fraction)
+
+### error case 13 (exit 1)
+Indigent didn't run this program: it needs draw, which wasn't granted — on the command line, add --scene frames.jsonl to save what it draws
+
+### error case 14 (exit 1)
+prog.ind:1:5: error: the exponent in 1e401 is too big; Indigent takes exponents from -400 to 400
+
+### error case 15 (exit 1)
+prog.ind:1:5: error: 2e308 is too big for a dek
+
+### error case 16 (exit 1)
+prog.ind:1:5: error: 'tri' is built into Indigent — pick another name
+
+### error case 17 (exit 1)
+prog.ind:1:24: error: tri has no 'w'
+
+### error case 18 (exit 1)
+prog.ind:1:7: error: a kor's keys must be tal, vis, ser or zan, not tri
+
+### error case 19 (exit 1)
+prog.ind:1:32: error: nu.nok needs a tri, not dek
+
+### error case 20 (exit 0)
+infinity

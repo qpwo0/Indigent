@@ -50,11 +50,11 @@ public final class IndigentVM {
   static final class Clo { final int fi; final Object[] caps; Clo(int fi, Object[] caps) { this.fi = fi; this.caps = caps; } }
   static final class Fn { String name, shortName, kind; int params, slots, ret; int[] code, lines, ptypes; String[] names; }
   static final class Seed { List<String> needs; TypeD[] types; Object[] consts; Fn[] fns; }
-  static final int SEED_VERSION = 6, MAX_DEPTH = 10000;
+  static final int SEED_VERSION = 7, MAX_DEPTH = 10000;
   // Everything a program can do outside its own memory is an ability it must list in its seed and the
   // host must grant. Nothing is granted by default, and a seed naming an ability this VM doesn't know
   // is refused, so new abilities can be added later without old VMs granting them by accident.
-  static final List<String> ABILITIES = Arrays.asList("input", "output");
+  static final List<String> ABILITIES = Arrays.asList("input", "output", "draw");
   // Limits that keep a hostile program or seed from exhausting the host. The same numbers are in indigent.js.
   static final int MAX_TEXT = 16777216, MAX_LIST = 16777216, MAX_NEST = 1000;
   static final long MAX_ALLOC = 536870912L;
@@ -84,7 +84,9 @@ public final class IndigentVM {
     "q.ofz", "q.make", "q.add", "q.sub", "q.mul", "q.div", "q.neg", "q.cmp", "q.pow", "q.abs", "q.floor", "q.trunc", "q.num", "q.den", "q.tor", "q.ofr", "q.parse",
     "b.and", "b.or", "b.xor", "b.not", "b.shl", "b.shr", "b.count", "b.len",
     "zb.and", "zb.or", "zb.xor", "zb.not", "zb.shl", "zb.shr", "zb.count", "zb.len",
-    "math.log", "math.exp", "math.sin", "math.cos", "math.tan", "math.atan", "math.atan2", "l.sumz", "l.sumq" };
+    "math.log", "math.exp", "math.sin", "math.cos", "math.tan", "math.atan", "math.atan2", "l.sumz", "l.sumq",
+    "v.make", "v.x", "v.y", "v.z", "v.add", "v.sub", "v.neg", "v.scale", "v.rscale", "v.div", "v.dot", "v.cross", "v.len", "v.unit", "l.sumv",
+    "r.make", "r.dek", "r.tal", "r.gau", "r.dir", "g.sphere", "g.box", "g.line", "g.point", "g.frame", "g.plot" };
 
   // ---- a strict JSON reader for seeds; anything malformed is an error
   static final class Json {
@@ -255,14 +257,14 @@ public final class IndigentVM {
       Map<String, Object> d = (Map<String, Object>) o;
       Object k = d.get("k");
       TypeD t = new TypeD();
-      if ("int".equals(k) || "real".equals(k)) {
+      if ("int".equals(k) || "real".equals(k) || "vec".equals(k)) {
         t.k = (String) k;
         if (d.containsKey("unit")) {
           Object u = d.get("unit");
           if (!(u instanceof String) || ((String) u).length() > 200) throw broken("type " + i + " has a bad unit");
           t.unit = (String) u;
         }
-      } else if ("bool".equals(k) || "text".equals(k) || "nothing".equals(k) || "zan".equals(k) || "sef".equals(k)) t.k = (String) k;
+      } else if ("bool".equals(k) || "text".equals(k) || "nothing".equals(k) || "zan".equals(k) || "sef".equals(k) || "rng".equals(k)) t.k = (String) k;
       else if ("list".equals(k)) {
         Object e = d.get("elem");
         if (!isT.test(e)) throw broken("type " + i + " has a bad item type");
@@ -488,6 +490,8 @@ public final class IndigentVM {
       case "text": r = "T"; break;
       case "zan": r = "Z"; break;
       case "sef": r = "Q"; break;
+      case "vec": r = "V"; break;
+      case "rng": r = "G"; break;
       default: r = "N";
     }
     return REP[i] = r;
@@ -515,7 +519,13 @@ public final class IndigentVM {
       { "zb.and", "Z", "Z", "Z" }, { "zb.or", "Z", "Z", "Z" }, { "zb.xor", "Z", "Z", "Z" }, { "zb.not", "Z", "Z" }, { "zb.shl", "Z", "Z", "I" },
       { "zb.shr", "Z", "Z", "I" }, { "zb.count", "I", "Z" }, { "zb.len", "I", "Z" },
       { "math.log", "R", "n" }, { "math.exp", "R", "n" }, { "math.sin", "R", "n" }, { "math.cos", "R", "n" }, { "math.tan", "R", "n" },
-      { "math.atan", "R", "n" }, { "math.atan2", "R", "n", "n" } };
+      { "math.atan", "R", "n" }, { "math.atan2", "R", "n", "n" },
+      { "v.make", "V", "R", "R", "R" }, { "v.x", "R", "V" }, { "v.y", "R", "V" }, { "v.z", "R", "V" }, { "v.add", "V", "V", "V" },
+      { "v.sub", "V", "V", "V" }, { "v.neg", "V", "V" }, { "v.scale", "V", "V", "R" }, { "v.rscale", "V", "R", "V" }, { "v.div", "V", "V", "R" },
+      { "v.dot", "R", "V", "V" }, { "v.cross", "V", "V", "V" }, { "v.len", "R", "V" }, { "v.unit", "V", "V" },
+      { "r.make", "G", "I" }, { "r.dek", "R", "G" }, { "r.tal", "I", "G", "I", "I" }, { "r.gau", "R", "G" }, { "r.dir", "V", "G" },
+      { "g.sphere", "N", "V", "R", "T" }, { "g.box", "N", "V", "V", "T" }, { "g.line", "N", "V", "V", "T" }, { "g.point", "N", "V", "T" },
+      { "g.frame", "N" }, { "g.plot", "N", "T", "R", "R" } };
     for (String[] x : xsig) { BSIG.put(x[0], x); BNEED.put(x[0], x.length - 2); }
     // name, result, then each value: "n" means any number
     String[][] sig = { { "io.input", "T" }, { "math.sqrt", "R", "n" }, { "math.floor", "R", "n" }, { "math.ceil", "R", "n" }, { "math.round", "R", "n" },
@@ -600,6 +610,7 @@ public final class IndigentVM {
           int k = b, et = c;
           if (et != -1) typ(et, types, w);
           if (nm.equals("io.input") && !needs.contains("input")) throw broken(w + "it reads input but doesn't list input in needs");
+          if (nm.startsWith("g.") && !needs.contains("draw")) throw broken(w + "it draws but doesn't list draw in needs");
           int need = BNEED.getOrDefault(nm, 1);
           if (k != need) throw broken(w + nm + " takes " + need + " values, not " + k);
           if (nm.startsWith("l.")) {
@@ -626,6 +637,7 @@ public final class IndigentVM {
               case "l.sumr": if (!numr(e)) throw broken(w + "sum needs numbers"); res = "R"; break;
               case "l.sumz": if (!"Z".equals(e)) throw broken(w + "sumz needs zan items"); res = "Z"; break;
               case "l.sumq": if (!"Q".equals(e)) throw broken(w + "sumq needs sef items"); res = "Q"; break;
+              case "l.sumv": if (!"V".equals(e)) throw broken(w + "sumv needs tri items"); res = "V"; break;
               case "l.min": if (!(numr(e) || "Z".equals(e) || "Q".equals(e))) throw broken(w + "min needs numbers"); res = e; break;
               default: if (!(numr(e) || "Z".equals(e) || "Q".equals(e))) throw broken(w + "max needs numbers"); res = e; break;
             }
@@ -633,7 +645,7 @@ public final class IndigentVM {
           } else {
             String[] sig = BSIG.get(nm);
             for (int i = sig.length - 1; i >= 2; i--) { if ("n".equals(sig[i])) num(st, w); else want(st, sig[i], w); }
-            push(st, sig[1], w);
+            if (!"N".equals(sig[1])) push(st, sig[1], w);
           }
           break;
         }
@@ -839,6 +851,8 @@ public final class IndigentVM {
       case "text": return nested ? quote((String) v) : (String) v;
       case "zan": FMT_WORK.set(FMT_WORK.get() + textWork((BigInteger) v)); return v.toString();
       case "sef": FMT_WORK.set(FMT_WORK.get() + textWork(((Sef) v).n) + textWork(((Sef) v).d)); return v.toString();
+      case "vec": { Tri t = (Tri) v; return "(" + fmtDouble(t.x) + ", " + fmtDouble(t.y) + ", " + fmtDouble(t.z) + ")" + (d.unit == null ? "" : " " + d.unit); }
+      case "rng": return "zar";
       case "list": {
         StringBuilder b = new StringBuilder("[");
         List<Object> xs = (List<Object>) v;
@@ -916,6 +930,8 @@ public final class IndigentVM {
     if (depth > MAX_NEST) throw tooDeep();
     TypeD d = types[id];
     if ("zan".equals(d.k) || "sef".equals(d.k)) return a.equals(b);
+    if ("vec".equals(d.k)) { Tri p = (Tri) a, q = (Tri) b; return p.x == q.x && p.y == q.y && p.z == q.z; }
+    if ("rng".equals(d.k)) return a == b;
     if ("list".equals(d.k)) {
       if (a == b) return true;
       List<Object> x = (List<Object>) a, y = (List<Object>) b;
@@ -1086,6 +1102,125 @@ public final class IndigentVM {
   void spend(long k) { if ((alloc += k) > MAX_ALLOC) throw rt("OutOfMemoryError", "this program has made more than 536870912 characters and items — it ran out of memory"); }
 
   IndigentVM(Seed seed, Consumer<String> out, String input) { this.seed = seed; this.out = out; this.input = input == null ? "" : input; }
+
+  // ===================================================================== simulation
+  // tri: a 3D vector of dek, immutable; every operation in the same order as the JavaScript VM
+  static final class Tri { final double x, y, z; Tri(double x, double y, double z) { this.x = x; this.y = y; this.z = z; } }
+  static double triLen(Tri v) { return Math.sqrt(v.x * v.x + v.y * v.y + v.z * v.z); }
+  // zar: xoshiro128** seeded by splitmix32
+  static final class Zar { final int[] s = new int[4]; }
+  static Zar zarOf(long seed) {
+    int lo = (int) seed, hi = (int) (seed >>> 32);
+    int[] st = { lo ^ (hi * 0x632BE5AB) };
+    Zar r = new Zar();
+    for (int i = 0; i < 4; i++) {
+      st[0] += 0x9E3779B9; int z = st[0];
+      z = (z ^ (z >>> 16)) * 0x85EBCA6B; z = (z ^ (z >>> 13)) * 0xC2B2AE35;
+      r.s[i] = z ^ (z >>> 16);
+    }
+    if ((r.s[0] | r.s[1] | r.s[2] | r.s[3]) == 0) r.s[0] = 1;
+    return r;
+  }
+  static long zarNext(Zar r) {
+    int[] s = r.s;
+    int res = Integer.rotateLeft(s[1] * 5, 7) * 9, t = s[1] << 9;
+    s[2] ^= s[0]; s[3] ^= s[1]; s[1] ^= s[2]; s[0] ^= s[3]; s[2] ^= t; s[3] = Integer.rotateLeft(s[3], 11);
+    return res & 0xffffffffL;
+  }
+  static double zarDek(Zar r) { long a = zarNext(r) >>> 5, b = zarNext(r) >>> 6; return (a * 67108864.0 + b) / 9007199254740992.0; }
+  static final double TWO_PI = 6.283185307179586;
+  static final Map<String, String> COLOURS = new HashMap<>();
+  static {
+    String[] cs = { "red", "#e5484d", "orange", "#f76b15", "yellow", "#ffc53d", "green", "#30a46c", "teal", "#12a594", "cyan", "#00a2c7", "blue", "#3e63dd",
+      "purple", "#8e4ec6", "pink", "#d6409f", "brown", "#a18072", "white", "#ffffff", "gray", "#8b8d98", "grey", "#8b8d98", "black", "#111111" };
+    for (int i = 0; i < cs.length; i += 2) COLOURS.put(cs[i], cs[i + 1]);
+  }
+  static String colourOf(String c) {
+    String k = c.toLowerCase(Locale.ROOT);
+    if (COLOURS.containsKey(k)) return COLOURS.get(k);
+    if (k.matches("#[0-9a-f]{6}")) return k;
+    throw rt("ArgumentError", cut(quote(c), 60) + " isn't a colour: use a name such as \"blue\", or \"#rrggbb\"");
+  }
+  static final int MAX_FRAME = 100000;
+  Consumer<String> draw = null;
+  List<String> fs = new ArrayList<>(), fp = new ArrayList<>();
+  static String drawNum(double x, String what) { if (Double.isNaN(x) || Double.isInfinite(x)) throw rt("ArgumentError", "can't draw " + what + " at " + fmtDouble(x)); return fmtDouble(x); }
+  static String triText(Tri v, String what) { return drawNum(v.x, what) + "," + drawNum(v.y, what) + "," + drawNum(v.z, what); }
+  void drawItem(String text) {
+    if (fs.size() + fp.size() >= MAX_FRAME) throw rt("ArgumentError", "a frame can hold at most " + MAX_FRAME + " shapes and plot points — show it with gor.kar() first");
+    spend(text.length()); fs.add(text);
+  }
+  // a frame is one line of JSON, written the same way by both VMs
+  void drawFrame() {
+    String line = "{\"s\":[" + String.join(",", fs) + "],\"p\":[" + String.join(",", fp) + "]}";
+    fs = new ArrayList<>(); fp = new ArrayList<>();
+    if (draw != null) draw.accept(line);
+  }
+  // after a run that ended well, whatever is still drawn becomes the last frame
+  void endFrames() { if (!fs.isEmpty() || !fp.isEmpty()) drawFrame(); }
+  static final java.util.regex.Pattern PLOT_NAME = java.util.regex.Pattern.compile("[A-Za-z0-9 _.,:;()+\\-*/=<>!?%#&@^~\\[\\]{}|]{1,64}");
+  Object simbuiltin(String nm, Object[] a) {
+    switch (nm) {
+      case "v.make": return new Tri((Double) a[0], (Double) a[1], (Double) a[2]);
+      case "v.x": return ((Tri) a[0]).x;
+      case "v.y": return ((Tri) a[0]).y;
+      case "v.z": return ((Tri) a[0]).z;
+      case "v.add": { Tri p = (Tri) a[0], q = (Tri) a[1]; return new Tri(p.x + q.x, p.y + q.y, p.z + q.z); }
+      case "v.sub": { Tri p = (Tri) a[0], q = (Tri) a[1]; return new Tri(p.x - q.x, p.y - q.y, p.z - q.z); }
+      case "v.neg": { Tri p = (Tri) a[0]; return new Tri(-p.x, -p.y, -p.z); }
+      case "v.scale": { Tri p = (Tri) a[0]; double k = (Double) a[1]; return new Tri(p.x * k, p.y * k, p.z * k); }
+      case "v.rscale": { double k = (Double) a[0]; Tri p = (Tri) a[1]; return new Tri(k * p.x, k * p.y, k * p.z); }
+      case "v.div": { Tri p = (Tri) a[0]; double k = (Double) a[1]; return new Tri(p.x / k, p.y / k, p.z / k); }
+      case "v.dot": { Tri p = (Tri) a[0], q = (Tri) a[1]; return p.x * q.x + p.y * q.y + p.z * q.z; }
+      case "v.cross": { Tri p = (Tri) a[0], q = (Tri) a[1]; return new Tri(p.y * q.z - p.z * q.y, p.z * q.x - p.x * q.z, p.x * q.y - p.y * q.x); }
+      case "v.len": return triLen((Tri) a[0]);
+      case "v.unit": {
+        Tri v = (Tri) a[0]; double l = triLen(v);
+        if (!(l > 0) || l == Double.POSITIVE_INFINITY) throw rt("ArgumentError", "a tri of length " + fmtDouble(l) + " has no direction");
+        return new Tri(v.x / l, v.y / l, v.z / l);
+      }
+      case "l.sumv": { double x = 0, y = 0, z = 0; for (Object o : (List<?>) a[0]) { Tri v = (Tri) o; x += v.x; y += v.y; z += v.z; } return new Tri(x, y, z); }
+      case "r.make": return zarOf((Long) a[0]);
+      case "r.dek": return zarDek((Zar) a[0]);
+      case "r.tal": {
+        Zar r = (Zar) a[0]; long lo = (Long) a[1], hi = (Long) a[2];
+        if (hi < lo) throw rt("ArgumentError", "ati!(" + lo + ", " + hi + ") needs the first to be no bigger than the second");
+        BigInteger n = BigInteger.valueOf(hi).subtract(BigInteger.valueOf(lo)).add(BigInteger.ONE);
+        if (n.compareTo(BigInteger.ONE.shiftLeft(32)) <= 0) {
+          long m = n.longValue(), lim = (4294967296L / m) * m;
+          long x = zarNext(r); while (x >= lim) x = zarNext(r);
+          return lo + x % m;
+        }
+        BigInteger lim = BigInteger.ONE.shiftLeft(64).divide(n).multiply(n);
+        for (;;) {
+          BigInteger x = BigInteger.valueOf(zarNext(r)).shiftLeft(32).or(BigInteger.valueOf(zarNext(r)));
+          if (x.compareTo(lim) < 0) return BigInteger.valueOf(lo).add(x.mod(n)).longValue();
+        }
+      }
+      case "r.gau": { Zar r = (Zar) a[0]; double u1 = 1 - zarDek(r), u2 = zarDek(r); return Math.sqrt(-2 * StrictMath.log(u1)) * StrictMath.cos(TWO_PI * u2); }
+      case "r.dir": {
+        Zar r = (Zar) a[0]; double z = 2 * zarDek(r) - 1, ph = TWO_PI * zarDek(r), q = Math.sqrt(Math.max(0, 1 - z * z));
+        return new Tri(q * StrictMath.cos(ph), q * StrictMath.sin(ph), z);
+      }
+      case "g.sphere": {
+        double rr = (Double) a[1];
+        if (!(rr >= 0)) throw rt("ArgumentError", "a sphere's size must be 0 or more, not " + fmtDouble(rr));
+        drawItem("[\"s\"," + triText((Tri) a[0], "a sphere") + "," + drawNum(rr, "a sphere") + ",\"" + colourOf((String) a[2]) + "\"]"); return null;
+      }
+      case "g.box": drawItem("[\"b\"," + triText((Tri) a[0], "a box") + "," + triText((Tri) a[1], "a box") + ",\"" + colourOf((String) a[2]) + "\"]"); return null;
+      case "g.line": drawItem("[\"l\"," + triText((Tri) a[0], "a line") + "," + triText((Tri) a[1], "a line") + ",\"" + colourOf((String) a[2]) + "\"]"); return null;
+      case "g.point": drawItem("[\"p\"," + triText((Tri) a[0], "a point") + ",\"" + colourOf((String) a[1]) + "\"]"); return null;
+      case "g.frame": drawFrame(); return null;
+      case "g.plot": {
+        String name = (String) a[0];
+        if (!PLOT_NAME.matcher(name).matches()) throw rt("ArgumentError", "a plot's name must be 1 to 64 letters, digits, spaces or marks (no quotes or backslashes)");
+        if (fs.size() + fp.size() >= MAX_FRAME) throw rt("ArgumentError", "a frame can hold at most " + MAX_FRAME + " shapes and plot points — show it with gor.kar() first");
+        String text = "[\"" + name + "\"," + drawNum((Double) a[1], "a plot point") + "," + drawNum((Double) a[2], "a plot point") + "]";
+        spend(text.length()); fp.add(text); return null;
+      }
+      default: throw new IllegalStateException("no built-in " + nm);
+    }
+  }
 
   @SuppressWarnings("unchecked")
   Object builtin(int id, Object[] a, int t) {
@@ -1309,6 +1444,7 @@ public final class IndigentVM {
 
   @SuppressWarnings("unchecked")
   Object xbuiltin(String nm, Object[] a) {
+    if (nm.startsWith("v.") || nm.startsWith("r.") || nm.startsWith("g.") || nm.equals("l.sumv")) return simbuiltin(nm, a);
     switch (nm) {
       case "z.of": return BigInteger.valueOf((Long) a[0]);
       case "z.toi": { BigInteger z = (BigInteger) a[0]; if (z.bitLength() > 63) throw rt("OverflowError", cut(z.toString(), 200) + " doesn't fit in a tal"); return z.longValue(); }
@@ -1856,7 +1992,7 @@ public final class IndigentVM {
   public static void main(String[] argv) throws IOException {
     PrintStream stdout = new PrintStream(new FileOutputStream(FileDescriptor.out), false, StandardCharsets.UTF_8);
     PrintStream stderr = new PrintStream(new FileOutputStream(FileDescriptor.err), true, StandardCharsets.UTF_8);
-    String usage = "Usage: java IndigentVM run|build|dis|verify|reproduce file.ind|file.seed [input text] [-o out.seed] [--max-steps N] [--allow input] [--raw-output]";
+    String usage = "Usage: java IndigentVM run|build|dis|verify|reproduce file.ind|file.seed [input text] [-o out.seed] [--max-steps N] [--allow input] [--scene frames.jsonl] [--raw-output]";
     long maxSteps = 0;
     List<String> args = new ArrayList<>(Arrays.asList(argv));
     int mi = args.indexOf("--max-steps");
@@ -1865,6 +2001,9 @@ public final class IndigentVM {
     int ai = args.indexOf("--allow");
     if (ai >= 0 && ai + 1 < args.size()) { allowed.addAll(Arrays.asList(args.get(ai + 1).split(","))); args.remove(ai + 1); args.remove(ai); }
     final boolean rawOut = args.remove("--raw-output");
+    String sceneFile = null;
+    int si = args.indexOf("--scene");
+    if (si >= 0 && si + 1 < args.size()) { sceneFile = args.get(si + 1); args.remove(si + 1); args.remove(si); }
     argv = args.toArray(new String[0]);
     if (argv.length < 2) { stderr.println(usage); System.exit(2); }
     String cmd = argv[0], file = argv[1];
@@ -1889,16 +2028,24 @@ public final class IndigentVM {
         // output is granted on the command line; input is granted by giving input text or --allow input
         List<String> grant = new ArrayList<>(Arrays.asList("output"));
         if (!input.isEmpty() || allowed.contains("input")) grant.add("input");
+        if (sceneFile != null) grant.add("draw");
         List<String> missing = new ArrayList<>();
         for (String a : seed.needs) if (!grant.contains(a)) missing.add(a);
         if (!missing.isEmpty()) {
           stderr.println("Indigent didn't run this program: it needs " + String.join(" and ", missing) + ", which " + (missing.size() > 1 ? "weren't" : "wasn't")
-            + " granted — on the command line, give input text after the file name, or add --allow input");
+            + " granted — on the command line, " + (missing.contains("draw") ? "add --scene frames.jsonl to save what it draws" : "give input text after the file name, or add --allow input"));
           System.exit(1); return;
         }
         IndigentVM vm = new IndigentVM(seed, s -> stdout.print(rawOut ? s : safeText(s)), input);
-        try { vm.run(maxSteps); stdout.flush(); }
-        catch (IndigentError e) { stdout.flush(); stderr.println(errorText(e)); System.exit(1); }
+        // with --scene, every frame the program draws is one line of JSON in that file
+        final Writer[] sw = { null };
+        final String sf = sceneFile;
+        if (sf != null) vm.draw = line -> {
+          try { if (sw[0] == null) sw[0] = new BufferedWriter(new OutputStreamWriter(new FileOutputStream(sf), StandardCharsets.UTF_8)); sw[0].write(line); sw[0].write("\n"); }
+          catch (IOException e) { throw new UncheckedIOException(e); }
+        };
+        try { vm.run(maxSteps); vm.endFrames(); stdout.flush(); if (sw[0] != null) sw[0].close(); }
+        catch (IndigentError e) { stdout.flush(); if (sw[0] != null) sw[0].close(); stderr.println(errorText(e)); System.exit(1); }
         break;
       }
       case "build": {

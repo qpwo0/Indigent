@@ -274,6 +274,337 @@ kan s tu dek                         ~ rounded correctly, only when asked
 
 kan nu.ort(f, nu.pot(2 tu zan, 40))  ~ gcd: the 2s in 30!
 kan nu.say(255)                      ~ bits: how many ones`],
+ ["Orbits", "orbits.ind", `~ N-body gravity: the Sun, the inner planets and Jupiter, with leapfrog (kick, drift, kick) steps.
+~ Lengths in AU and time in years; mu = G M, so the Sun's mu is 4 pi^2 AU^3/yr^2.
+mira AU
+mira yr
+ven sunmu : 4.0 * nu.pi * nu.pi * 1.0 AU^3/yr^2
+
+kel Body
+    p tri AU
+    v tri AU/yr
+    mu dek AU^3/yr^2
+    size dek AU
+    col ser
+
+olo planet(a dek AU, frac dek, size dek AU, col ser, sunmu dek AU^3/yr^2) ru Body
+    ~ a circular orbit: speed sqrt(mu / a)
+    ven speed : nu.kar(sunmu / a)
+    tem Body(p: tri(1.0, 0.0, 0.0) * a, v: tri(0.0, 0.0, 1.0) * speed, mu: sunmu * frac, size: size, col: col)
+
+sil bs [Body] : []
+bs.pon(Body(p: tri(0.0, 0.0, 0.0) * 1.0 AU, v: tri(0.0, 0.0, 0.0) * 1.0 AU/yr, mu: sunmu, size: 0.25 AU, col: "yellow"))
+bs.pon(planet(0.387 AU, 1.66e-7, 0.05 AU, "gray", sunmu))
+bs.pon(planet(0.723 AU, 2.45e-6, 0.08 AU, "orange", sunmu))
+bs.pon(planet(1.0 AU, 3.0e-6, 0.09 AU, "blue", sunmu))
+bs.pon(planet(1.524 AU, 3.2e-7, 0.07 AU, "red", sunmu))
+bs.pon(planet(5.203 AU, 9.55e-4, 0.18 AU, "brown", sunmu))
+
+~ the accelerations every body feels from all the others
+olo accel(bs [Body]) ru [tri AU/yr^2]
+    sil acc [tri AU/yr^2] : pila(bs.lar, tri(0.0, 0.0, 0.0) * 1.0 AU/yr^2)
+    pas i ov 0 tai bs.lar
+        pas j ov i + 1 tai bs.lar
+            ven d : bs[j].p - bs[i].p
+            ven r : nu.ab(d)
+            ven u : d / (r * r * r)
+            acc[i] : acc[i] + u * bs[j].mu
+            acc[j] : acc[j] - u * bs[i].mu
+    tem acc
+
+olo energy(bs [Body]) ru dek
+    sil e : 0.0 AU^5/yr^4
+    pas i ov 0 tai bs.lar
+        e : e + 0.5 * bs[i].mu * nu.nok(bs[i].v, bs[i].v)
+        pas j ov i + 1 tai bs.lar
+            e : e - bs[i].mu * bs[j].mu / nu.ab(bs[j].p - bs[i].p)
+    tem e / (1.0 AU^5/yr^4)
+
+olo spin(bs [Body]) ru tri
+    sil l : tri(0.0, 0.0, 0.0) * 1.0 AU^5/yr^3
+    pas b ov bs
+        l : l + nu.kru(b.p, b.v) * b.mu
+    tem l / (1.0 AU^5/yr^3)
+
+ven e0 : energy(bs)
+ven l0 : spin(bs)
+ven dt : 0.0005 yr
+sil a : accel(bs)
+sil t : 0.0 yr
+pas step ov 1 ta 24000
+    pas i ov 0 tai bs.lar
+        sil b : bs[i]
+        b.v : b.v + a[i] * (dt / 2.0)
+        b.p : b.p + b.v * dt
+        bs[i] : b
+    a : accel(bs)
+    pas i ov 0 tai bs.lar
+        sil b : bs[i]
+        b.v : b.v + a[i] * (dt / 2.0)
+        bs[i] : b
+    t : t + dt
+    zo step % 80 = 0
+        pas b ov bs
+            gor.top(b.p, b.size, b.col)
+        gor.ciz("Earth to Sun (AU)", t / (1.0 yr), nu.ab(bs[3].p - bs[0].p) / (1.0 AU))
+        gor.kar()
+kan "after [t]: the energy changed by [nu.ab((energy(bs) - e0) / e0)] of itself"
+kan "angular momentum changed by [nu.ab(spin(bs) - l0) / nu.ab(l0)] of itself"
+kan "Earth is [nu.ab(bs[3].p - bs[0].p)] from the Sun"`],
+ ["Bouncing balls", "balls.ind", `~ Balls in a box: gravity, bounces off the walls, and elastic collisions between balls.
+mira m
+mira s
+mira kg
+ven g : tri(0.0, -9.81, 0.0) * 1.0 m/s^2
+ven dt : 0.004 s
+ven half : 2.0 m
+ven n : 24
+
+kel Ball
+    p tri m
+    v tri m/s
+    r dek m
+    w dek kg
+    col ser
+
+ven rnd : zar(7)
+ven cols : ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"]
+sil balls [Ball] : []
+pas i ov 0 tai n
+    ven r : (0.12 + 0.12 * rnd.ses!()) * 1.0 m
+    ven p : tri(rnd.ses!() * 3.0 - 1.5, rnd.ses!() * 2.0, rnd.ses!() * 3.0 - 1.5) * 1.0 m
+    ven v : rnd.yon!() * 3.0 m/s
+    balls.pon(Ball(p: p, v: v, r: r, w: r * r * r / (0.001 m^3) * 1.0 kg, col: cols[i % cols.lar]))
+
+olo energy(bs [Ball], g tri m/s^2) ru dek
+    sil e : 0.0
+    pas b ov bs
+        e : e + (0.5 * b.w * nu.nok(b.v, b.v) - b.w * nu.nok(g, b.p)) / (1.0 kg * m^2/s^2)
+    tem e
+
+kan "energy at the start: [energy(balls, g)]"
+sil step : 0
+lum step < 2500
+    pas i ov 0 tai n
+        sil b : balls[i]
+        b.v : b.v + g * dt
+        b.p : b.p + b.v * dt
+        ven lim : half - b.r
+        ~ the walls: a ball that went past one is mirrored back, and so is its velocity
+        zo b.p.y < -lim
+            b.p : tri(b.p.x, -2.0 * lim - b.p.y, b.p.z)
+            b.v : tri(b.v.x, -b.v.y, b.v.z)
+        zo nu.ab(b.p.x) > lim
+            ven wx : zo b.p.x > 0.0 m ka lim zal -lim
+            b.p : tri(2.0 * wx - b.p.x, b.p.y, b.p.z)
+            b.v : tri(-b.v.x, b.v.y, b.v.z)
+        zo nu.ab(b.p.z) > lim
+            ven wz : zo b.p.z > 0.0 m ka lim zal -lim
+            b.p : tri(b.p.x, b.p.y, 2.0 * wz - b.p.z)
+            b.v : tri(b.v.x, b.v.y, -b.v.z)
+        balls[i] : b
+    ~ ball against ball: swap the velocity along the line between centres, weighted by mass
+    pas i ov 0 tai n
+        pas j ov i + 1 tai n
+            ven d : balls[j].p - balls[i].p
+            ven gap : nu.ab(d)
+            ven u : nu.nok(balls[j].v - balls[i].v, d)
+            zo gap < balls[i].r + balls[j].r ek u < 0.0 m^2/s
+                ven k : 2.0 * u / (gap * gap) / (balls[i].w + balls[j].w)
+                balls[i].v : balls[i].v + d * (k * balls[j].w)
+                balls[j].v : balls[j].v - d * (k * balls[i].w)
+    zo step % 10 = 0
+        pas b ov balls
+            gor.top(b.p, b.r, b.col)
+        ~ the box as its 12 edges: pairs of corners that differ in one coordinate
+        pas c ov 0 tai 8
+            pas bit ov [1, 2, 4]
+                zo c % (2 * bit) < bit
+                    ven d : c + bit
+                    ven a1 : tri(zo c % 2 = 1 ka 2.0 zal -2.0, zo c % 4 >= 2 ka 2.0 zal -2.0, zo c >= 4 ka 2.0 zal -2.0) * 1.0 m
+                    ven b1 : tri(zo d % 2 = 1 ka 2.0 zal -2.0, zo d % 4 >= 2 ka 2.0 zal -2.0, zo d >= 4 ka 2.0 zal -2.0) * 1.0 m
+                    gor.cig(a1, b1, "#5f8f74")
+        gor.ciz("energy", step tu dek, energy(balls, g))
+        gor.kar()
+    step : step + 1
+kan "energy at the end: [energy(balls, g)]"`],
+ ["Lorenz", "lorenz.ind", `~ The Lorenz system, solved with the classic fourth-order Runge-Kutta method.
+~ dx/dt = s (y - x), dy/dt = x (r - z) - y, dz/dt = x y - b z
+olo f(p tri) ru tri : tri(10.0 * (p.y - p.x), p.x * (28.0 - p.z) - p.y, p.x * p.y - 8.0 / 3.0 * p.z)
+
+olo rk4(p tri, h dek) ru tri
+    ven k1 : f(p)
+    ven k2 : f(p + k1 * (h / 2.0))
+    ven k3 : f(p + k2 * (h / 2.0))
+    ven k4 : f(p + k3 * h)
+    tem p + (k1 + k2 * 2.0 + k3 * 2.0 + k4) * (h / 6.0)
+
+ven h : 0.005
+sil p : tri(1.0, 1.0, 1.0)
+sil q : tri(1.0, 1.0, 1.000001)        ~ a second start, a millionth away
+sil trail [tri] : []
+pas i ov 1 ta 6000
+    ven np : rk4(p, h)
+    trail.pon(np)
+    p : np
+    q : rk4(q, h)
+    zo i % 40 = 0
+        ~ the last 1600 points of the path, as 400 segments, brighter towards the end
+        ven from : nu.mak(0, trail.lar - 1600)
+        pas k ov from + 4 tai trail.lar sal 4
+            gor.cig(trail[k - 4], trail[k], zo k > trail.lar - 400 ka "cyan" zal "#2f6f7d")
+        gor.top(p, 0.6, "yellow")
+        gor.top(q, 0.6, "pink")
+        gor.ciz("x", i tu dek * h, p.x)
+        gor.ciz("distance", i tu dek * h, nu.ab(p - q))
+        gor.kar()
+kan "after [6000.0 * h] time units: [p]"
+kan "the two starts, a millionth apart, are now [nu.ab(p - q)] apart"`],
+ ["Ripples", "ripples.ind", `~ Ripples on a pond: the wave equation u_tt = c^2 (u_xx + u_yy) on a 48 x 48 grid, stepped
+~ with the leapfrog scheme. Two drops fall in; the waves spread, cross and bounce off the edges.
+ven n : 48
+ven cc : 0.25                        ~ (c dt / dx)^2: below 1/2, so the scheme is stable
+sil now [[dek]] : pila(n, pila(n, 0.0))
+sil before [[dek]] : pila(n, pila(n, 0.0))
+olo drop(u [[dek]], ci tal, cj tal, depth dek)
+    pas i ov 1 tai u.lar - 1
+        pas j ov 1 tai u.lar - 1
+            ven d2 : ((i - ci) * (i - ci) + (j - cj) * (j - cj)) tu dek
+            u[i][j] : u[i][j] - depth * nu.ekp(0.0 - d2 / 6.0)
+drop(now, 14, 16, 1.0)
+drop(now, 32, 30, 0.7)
+before : [[v pas v ov row] pas row ov now]
+olo energy(u [[dek]], w [[dek]], cc dek) ru dek
+    sil e : 0.0
+    pas i ov 1 tai u.lar - 1
+        pas j ov 1 tai u.lar - 1
+            ven ut : u[i][j] - w[i][j]
+            ven ux : u[i + 1][j] - u[i][j]
+            ven uy : u[i][j + 1] - u[i][j]
+            e : e + ut * ut + cc * (ux * ux + uy * uy)
+    tem e
+pas step ov 0 tai 360
+    sil next [[dek]] : pila(n, pila(n, 0.0))
+    pas i ov 1 tai n - 1
+        pas j ov 1 tai n - 1
+            next[i][j] : 2.0 * now[i][j] - before[i][j] + cc * (now[i - 1][j] + now[i + 1][j] + now[i][j - 1] + now[i][j + 1] - 4.0 * now[i][j])
+    before : now
+    now : next
+    zo step % 6 = 0
+        pas i ov 0 tai n sal 2
+            pas j ov 0 tai n sal 2
+                ven hgt : now[i][j]
+                gor.top(tri(i tu dek - 23.5, 3.0 * hgt, j tu dek - 23.5), 0.55, zo hgt > 0.02 ka "#7fcbe9" zal zo hgt < -0.02 ka "#1f4f9a" zal "#3e63dd")
+        gor.ciz("energy", step tu dek, energy(now, before, cc))
+        gor.kar()
+kan "the wave energy after 360 steps: [energy(now, before, cc)]"`],
+ ["Flock", "boids.ind", `~ Boids: a flock with three rules (keep apart, match your neighbours' heading, move to their
+~ middle), plus a gentle pull back towards the centre. Every bird is an agent with its own state.
+kel Bird
+    p tri
+    v tri
+
+ven rnd : zar(11)
+ven n : 90
+sil fl [Bird] : []
+pas i ov 0 tai n
+    fl.pon(Bird(p: rnd.yon!() * (6.0 * rnd.ses!()), v: rnd.yon!() * 0.6))
+
+olo limit(v tri, top dek) ru tri
+    ven s : nu.ab(v)
+    zo s > top ka tem v * (top / s)
+    tem v
+
+pas step ov 0 tai 400
+    sil nx [Bird] : []
+    pas i ov 0 tai n
+        sil apart : tri(0.0, 0.0, 0.0)
+        sil head : tri(0.0, 0.0, 0.0)
+        sil mid : tri(0.0, 0.0, 0.0)
+        sil near : 0
+        pas j ov 0 tai n
+            zo i =/= j
+                ven d : fl[j].p - fl[i].p
+                ven r : nu.ab(d)
+                zo r < 3.0
+                    near : near + 1
+                    head : head + fl[j].v
+                    mid : mid + fl[j].p
+                    zo r < 0.8 ka apart : apart - d / (r * r + 0.01)
+        sil v : fl[i].v + apart * 0.03 - fl[i].p * 0.002
+        zo near > 0
+            ven k : near tu dek
+            v : v + (head / k - fl[i].v) * 0.05 + (mid / k - fl[i].p) * 0.01
+        v : limit(v, 0.9)
+        nx.pon(Bird(p: fl[i].p + v * 0.1, v: v))
+    fl : nx
+    zo step % 4 = 0
+        pas b ov fl
+            gor.top(b.p, 0.18, "white")
+            gor.cig(b.p, b.p - nu.yon(b.v) * 0.5, "cyan")
+        gor.kar()
+sil spread : 0.0
+ven centre : [b.p pas b ov fl].som() / (n tu dek)
+pas b ov fl
+    spread : spread + nu.ab(b.p - centre)
+kan "the flock's middle is at [centre], and a bird is on average [spread / (n tu dek)] from it"`],
+ ["Epidemic", "epidemic.ind", `~ Two models of the same epidemic. First the SIR equations, solved with RK4:
+~ dS/dt = -b S I / N, dI/dt = b S I / N - g I, dR/dt = g I.
+~ Then 400 random-walking people who infect each other when close and recover at the same rate.
+ven b : 0.32
+ven g : 0.1
+ven pop : 400.0
+olo f(q tri, b dek, g dek, pop dek) ru tri
+    ven new : b * q.x * q.y / pop
+    tem tri(0.0 - new, new - g * q.y, g * q.y)
+sil q : tri(pop - 4.0, 4.0, 0.0)
+ven h : 0.25
+pas i ov 1 ta 640
+    ven k1 : f(q, b, g, pop)
+    ven k2 : f(q + k1 * (h / 2.0), b, g, pop)
+    ven k3 : f(q + k2 * (h / 2.0), b, g, pop)
+    ven k4 : f(q + k3 * h, b, g, pop)
+    q : q + (k1 + k2 * 2.0 + k3 * 2.0 + k4) * (h / 6.0)
+    zo i % 4 = 0 ka gor.ciz("ill (equations)", i tu dek * h, q.y)
+kan "equations: in the end [q.z] of [pop] had it"
+
+~ the agents: 0 well, 1 ill, 2 recovered
+kel Who
+    p tri
+    state tal
+ven rnd : zar(99)
+sil folk [Who] : []
+pas i ov 0 tai 400
+    folk.pon(Who(p: tri(rnd.ses!() * 20.0 - 10.0, 0.0, rnd.ses!() * 20.0 - 10.0), state: zo i < 4 ka 1 zal 0))
+pas day ov 0 tai 160
+    pas i ov 0 tai folk.lar
+        sil w : folk[i]
+        ven step : rnd.yon!() * 0.9
+        w.p : tri(nu.mak(-10.0, nu.mun(10.0, w.p.x + step.x)), 0.0, nu.mak(-10.0, nu.mun(10.0, w.p.z + step.z)))
+        zo w.state = 1 ek rnd.ses!() < g ka w.state : 2
+        folk[i] : w
+    ~ each ill person passes it to each well person within reach with a small chance
+    pas i ov 0 tai folk.lar
+        zo folk[i].state = 1
+            pas j ov 0 tai folk.lar
+                zo folk[j].state = 0 ek nu.ab(folk[j].p - folk[i].p) < 0.9 ek rnd.ses!() < 0.5
+                    sil w2 : folk[j]
+                    w2.state : 1
+                    folk[j] : w2
+    sil ill : 0
+    pas w ov folk
+        ill : ill + (w.state = 1)
+        ven col : mor w.state
+            0 : "white"
+            1 : "red"
+            zal : "teal"
+        gor.top(w.p, 0.22, col)
+    gor.ciz("ill (people)", day tu dek, ill tu dek)
+    gor.kar()
+sil had : 0
+pas w ov folk
+    had : had + (w.state > 0)
+kan "people: in the end [had] of [folk.lar] had it"`],
  ["Compile error", "oops.ind", `~ The compiler catches mistakes before anything runs.
 sil count : 0
 pas i ov 1 ta 3
@@ -386,6 +717,29 @@ ven price sef : 19.99
 kan price * 1.24              ~ exactly 61969/2500
 kan (price * 1.24) tu dek
 kan nu.bol(355, 113) - 3`],
+ ["Vectors with units", "tri is a 3D vector of dek. It can carry a unit, and the compiler checks the physics: a tri m/s times a dek s is a tri m, and adding metres to seconds doesn't compile. nu.ab gives a tri's length, nu.nok and nu.kru its dot and cross products, nu.yon its direction.", `mira m
+mira s
+ven g : tri(0.0, -9.81, 0.0) * 1.0 m/s^2
+sil p : tri(0.0, 10.0, 0.0) * 1.0 m
+sil v : tri(4.0, 0.0, 1.0) * 1.0 m/s
+ven dt : 0.01 s
+lum p.y > 0.0 m
+    v : v + g * dt
+    p : p + v * dt
+kan "landed at [p], going [nu.ab(v)]"
+kan nu.kru(tri(1.0, 0.0, 0.0), tri(0.0, 1.0, 0.0))`],
+ ["Random numbers", "zar(seed) makes random numbers that are the same on every run and every VM, so a simulation can be repeated exactly. ses!() gives a dek from 0 up to 1, ati!(a, b) a whole number from a to b, gau!() a normal one, yon!() a random direction.", `ven r : zar(42)
+kan r.ses!()
+kan [r.ati!(1, 6) pas i ov 0 tai 10]
+kan r.gau!()
+kan r.yon!()`],
+ ["Drawing", "gor draws: top (a sphere), kut (a box), cig (a line), nok (a point), and kar shows what has been drawn as one frame. ciz adds a point to a plot. A program that draws lists the draw ability, and here the 3D and Plot tabs show it.", `pas i ov 0 tai 60
+    ven a : i tu dek * 0.2
+    pas k ov 0 tai 12
+        ven b : k tu dek * 0.5236
+        gor.top(tri(nu.kos(a + b) * 3.0, nu.sen(a * 2.0 + b), nu.sen(a + b) * 3.0), 0.3, zo k % 2 = 0 ka "cyan" zal "pink")
+    gor.ciz("height", i tu dek, nu.sen(a * 2.0))
+    gor.kar()`],
  ["Numbers as ya or nai", "As in C, a number used as a condition is nai only when it is 0, and ya and nai count as 1 and 0 beside numbers. A tal becomes a dek by itself only when it fits exactly; tu dek rounds on purpose.", `ven scores : [0, 7, 0, 3]
 sil nonzero : 0
 pas s ov scores
@@ -453,5 +807,13 @@ const WORDS = [
  ["nu.ort · kok", "greatest common divisor · whole square root", "nu.ort(84, 36)"],
  ["nu.bek · bul · bix · bot", "bits: and · or · either but not both · flip every bit", "nu.bix(6, 3)"],
  ["nu.sol · sag · say · boy", "shift left (checked) · shift right · count the ones · bits needed", "nu.sol(1, 10)"],
- ["nu.lun · ekp · sen · kos · tan · ata · ata2", "ln · e^x · sin · cos · tan · atan · atan of y/x by quadrant", "nu.ata2(1.0, -1.0)"]
+ ["nu.lun · ekp · sen · kos · tan · ata · ata2", "ln · e^x · sin · cos · tan · atan · atan of y/x by quadrant", "nu.ata2(1.0, -1.0)"],
+ ["6.674e-11", "a number with an exponent: 6.674 times 10 to the -11", "ven G : 6.674e-11"],
+ ["tri · tri m/s", "a 3D vector of dek · one with a unit", "ven v : tri(1.0, 2.0, 0.0) * 1.0 m/s"],
+ ["v.x · v.y · v.z", "a tri's three parts", "kan p.y"],
+ ["nu.ab · nok · kru · yon", "a tri's length · dot product · cross product · direction", "nu.kru(a, b)"],
+ ["zar(seed)", "random numbers, the same on every run and every VM", "ven r : zar(42)"],
+ ["ses! · ati! · gau! · yon!", "from 0 up to 1 · a whole number from a to b · normal · a direction", "r.ati!(1, 6)"],
+ ["gor.top · kut · cig · nok", "draw a sphere · a box · a line · a point", "gor.top(p, 0.5, \"red\")"],
+ ["gor.kar · ciz", "show what is drawn as one frame · add a point to a plot", "gor.ciz(\"energy\", t, e)"]
 ];

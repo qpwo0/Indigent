@@ -1,0 +1,32 @@
+~ The Lorenz system, solved with the classic fourth-order Runge-Kutta method.
+~ dx/dt = s (y - x), dy/dt = x (r - z) - y, dz/dt = x y - b z
+olo f(p tri) ru tri : tri(10.0 * (p.y - p.x), p.x * (28.0 - p.z) - p.y, p.x * p.y - 8.0 / 3.0 * p.z)
+
+olo rk4(p tri, h dek) ru tri
+    ven k1 : f(p)
+    ven k2 : f(p + k1 * (h / 2.0))
+    ven k3 : f(p + k2 * (h / 2.0))
+    ven k4 : f(p + k3 * h)
+    tem p + (k1 + k2 * 2.0 + k3 * 2.0 + k4) * (h / 6.0)
+
+ven h : 0.005
+sil p : tri(1.0, 1.0, 1.0)
+sil q : tri(1.0, 1.0, 1.000001)        ~ a second start, a millionth away
+sil trail [tri] : []
+pas i ov 1 ta 6000
+    ven np : rk4(p, h)
+    trail.pon(np)
+    p : np
+    q : rk4(q, h)
+    zo i % 40 = 0
+        ~ the last 1600 points of the path, as 400 segments, brighter towards the end
+        ven from : nu.mak(0, trail.lar - 1600)
+        pas k ov from + 4 tai trail.lar sal 4
+            gor.cig(trail[k - 4], trail[k], zo k > trail.lar - 400 ka "cyan" zal "#2f6f7d")
+        gor.top(p, 0.6, "yellow")
+        gor.top(q, 0.6, "pink")
+        gor.ciz("x", i tu dek * h, p.x)
+        gor.ciz("distance", i tu dek * h, nu.ab(p - q))
+        gor.kar()
+kan "after [6000.0 * h] time units: [p]"
+kan "the two starts, a millionth apart, are now [nu.ab(p - q)] apart"

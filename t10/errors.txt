@@ -1,0 +1,42 @@
+mira m
+mira s
+kan tri(1.0, 0.0, 0.0) * 1.0 m + tri(1.0, 0.0, 0.0) * 1.0 s
+====
+kan tri(1.0, 2.0, 3.0) * tri(1.0, 2.0, 3.0)
+====
+kan 2.0 / tri(1.0, 2.0, 3.0)
+====
+kan tri(1.0, 2.0, 3.0) < tri(1.0, 2.0, 3.0)
+====
+kan nu.yon(tri(0.0, 0.0, 0.0))
+====
+mira m
+ven p tri m : tri(1.0, 2.0, 3.0)
+====
+kan tri(1.0, 2.0)
+====
+kan [tri(1.0, 2.0, 3.0)].ord()
+====
+kan zar(1).ati!(6, 1)
+====
+kan zar(1).ses()
+====
+kan zar(1).toss!()
+====
+kan zar(1.5)
+====
+gor.top(tri(0.0, 0.0, 0.0), 1.0, "blue")
+====
+kan 1e401
+====
+kan 2e308
+====
+ven tri : 3
+====
+kan tri(1.0, 2.0, 3.0).w
+====
+ven m [tri -> tal] : [->]
+====
+kan nu.nok(tri(1.0, 2.0, 3.0), 4.0)
+====
+kan nu.ab(tri(1.0 / 0.0, 0.0, 0.0))

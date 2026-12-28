@@ -1,0 +1,48 @@
+~ Heat spreading through a square plate: du/dt = a (d2u/dx2 + d2u/dy2), solved with explicit
+~ finite differences. Two hot spots, edges held at 0. Each cell is drawn as a bar: height and
+~ colour show its temperature.
+ven n : 32
+ven r : 0.24                         ~ a dt / dx^2: below 1/4, so the method is stable
+
+olo hex2(v tal) ru ser
+    ven d : "0123456789abcdef"
+    tem d[v / 16 tai v / 16 + 1] + d[v % 16 tai v % 16 + 1]
+
+~ cold is deep blue, warm is orange, hot is pale yellow
+olo colour(t dek) ru ser
+    ven u : nu.mak(0.0, nu.mun(1.0, t))
+    ven rr : nu.ron(40.0 + 215.0 * nu.mun(1.0, u * 1.6)) tu tal
+    ven gg : nu.ron(60.0 + 180.0 * u * u) tu tal
+    ven bb : nu.ron(160.0 * (1.0 - u) + 90.0 * u * u * u) tu tal
+    tem "#" + hex2(rr) + hex2(gg) + hex2(bb)
+
+sil u [[dek]] : pila(n, pila(n, 0.0))
+pas i ov 6 tai 11
+    pas j ov 6 tai 11
+        u[i][j] : 1.0
+pas i ov 20 tai 26
+    pas j ov 18 tai 24
+        u[i][j] : 0.8
+
+olo total(u [[dek]]) ru dek
+    sil s : 0.0
+    pas row ov u
+        s : s + row.som()
+    tem s
+
+ven start : total(u)
+pas step ov 0 tai 600
+    sil nx [[dek]] : pila(n, pila(n, 0.0))
+    pas i ov 1 tai n - 1
+        pas j ov 1 tai n - 1
+            nx[i][j] : u[i][j] + r * (u[i - 1][j] + u[i + 1][j] + u[i][j - 1] + u[i][j + 1] - 4.0 * u[i][j])
+    u : nx
+    zo step % 12 = 0
+        pas i ov 0 tai n
+            pas j ov 0 tai n
+                ven h : 0.05 + 3.0 * u[i][j]
+                gor.kut(tri(i tu dek - 15.5, h / 2.0, j tu dek - 15.5), tri(0.92, h, 0.92), colour(u[i][j]))
+        gor.ciz("heat left", step tu dek, total(u) / start)
+        gor.ciz("hottest", step tu dek, [row.mak() pas row ov u].mak())
+        gor.kar()
+kan "after 600 steps, [total(u) / start * 100.0]% of the heat is still on the plate"

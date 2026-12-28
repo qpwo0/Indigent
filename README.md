@@ -11,6 +11,7 @@ folder's git history:
 | `flexible` | kors, olo values, gatherings, `ov`, defaults, named values and positions from the end |
 | `c-logic` | 64-bit `tal`, numbers as conditions, `ya`/`nai` as 1/0, exact `tal`/`dek` comparisons |
 | `exact` | `zan` and `sef` (exact whole numbers of any size and exact fractions), bits, elementary functions, a faster VM, and the checks of *The edge of mathematics* |
+| `simulation` | `tri` vectors with units, seeded `zar` random numbers, drawing with `gor` (3D view and plots), number exponents, the fast path, and ten simulations |
 
 To return to a stage at any time, for example the foundation:
 
@@ -27,9 +28,10 @@ The language was first called Sprout. The same version under its old name is tag
 | `compiler.seed` | That compiler, compiled by itself (the fixed point) |
 | `indigent.js` | The Indigent VM in JavaScript (Node and browsers) |
 | `java/IndigentVM.java` | The same VM in Java |
-| `playground/` | The browser playground; serve the folder and open `index.html` |
-| `t5/`, `t6/`, `t7/`, `t8/`, `t9/` | Test programs: the language core; units and ranges; the flexible features; C's logic; exact numbers |
-| `selftest.js`, `t6test.js` … `t9test.js`, `javatest.js` | The test runners |
+| `playground/` | The browser playground, with a 3D view and plots (`scene.js`, no libraries); serve the folder and open `index.html` |
+| `t5/` … `t10/` | Test programs: the language core; units and ranges; the flexible features; C's logic; exact numbers; simulation |
+| `selftest.js`, `t6test.js` … `t10test.js`, `javatest.js` | The test runners |
+| `sim/` | Ten simulations (orbits, balls, Lorenz, spring, heat, ripples, Monte Carlo, boids, epidemic, Life) and `run_sims.js`, which runs them on both VMs |
 | `research/.../edge-of-mathematics/indigent/` | Indigent programs that check every computable claim in *The edge of mathematics: eleven frontiers*, on both VMs |
 | `java/examples/` | Example programs for the Java VM |
 | `releases/` | `indigent-v1.zip` and the earlier `sprout-foundation.zip` |
@@ -65,6 +67,8 @@ granted; input is granted by giving input text after the file name, or with `--a
     node t7test.js      # 31 as expected, and the same on the Java VM (needs Java, as below)
     node t8test.js      # 26 as expected, and the same on the Java VM
     node t9test.js      # 28 as expected, and the same on the Java VM
+    node t10test.js     # 23 as expected, and the same on the Java VM
+    node sim/run_sims.js  # the ten simulations: the same text and frames on both VMs
     node javatest.js    # needs Java; compile java/IndigentVM.java first and put compiler.seed beside it
     node indigent.js build compiler.ind -o /tmp/c.seed && cmp /tmp/c.seed compiler.seed   # the compiler rebuilds itself exactly
 
@@ -75,7 +79,7 @@ granted; input is granted by giving input text after the file name, or with `--a
 Invented keywords (ven, sil, olo, zo, pas, mor, kel, kan…), indentation blocks, static types,
 kels with ! for change, nis/tov contracts, checked indexes and overflow, units of measure (mira),
 range types (tal 1 ta 6) proved by the compiler where possible, unit-generic functions (olo f[u](…)),
-and seeds (format 6) that are verified before they run and list every ability they use.
+and seeds (format 7) that are verified before they run and list every ability they use.
 
 Since the `flexible` tag:
 
@@ -121,4 +125,27 @@ Since the `exact` tag:
 A `dek` never becomes exact by itself, and an exact number never becomes a `dek` by itself:
 mixing them asks you to write `tu sef` or `tu dek`. A decimal written out next to a `sef` is taken
 exactly (`price * 1.24`). Every `zan` is capped at 1,048,576 bits, and big numbers cost steps by size.
+
+Since the `simulation` tag:
+
+    mira m
+    mira s
+    ven g : tri(0.0, -9.81, 0.0) * 1.0 m/s^2      ~ a tri is a 3D vector; this one is in m/s^2
+    sil p : tri(0.0, 10.0, 0.0) * 1.0 m
+    sil v : tri(4.0, 0.0, 1.0) * 1.0 m/s
+    ven dt : 0.01 s
+    lum p.y > 0.0 m
+        v : v + g * dt                            ~ m/s^2 times s is m/s: the compiler checks it
+        p : p + v * dt
+        gor.top(p, 0.2 m, "red")                  ~ draw a sphere
+        gor.kar()                                 ~ show this frame
+    kan nu.ab(v)                                  ~ a tri's length; also nu.nok, nu.kru, nu.yon
+    ven r : zar(42)                               ~ random numbers, the same on every run and VM
+    kan r.ses!()                                  ~ also ati!(a, b), gau!() and yon!()
+    kan 6.674e-11                                 ~ numbers can have exponents
+
+A program that draws lists the `draw` ability. On the command line, `--scene frames.jsonl` grants it
+and writes each frame as one line of JSON. The JavaScript VM compiles long-running functions to
+JavaScript on the fly (`runSeed(seed, out, { jit: false })` turns this off); the results and step
+counts are the same either way.
 

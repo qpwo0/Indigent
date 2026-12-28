@@ -1,0 +1,30 @@
+~ Conway's Game of Life on a 40 x 40 board whose edges wrap round: a cell is born with
+~ exactly 3 live neighbours and survives with 2 or 3. Living cells are drawn as cubes.
+ven n : 40
+ven rnd : zar(3)
+sil board [[vis]] : pila(n, pila(n, nai))
+pas i ov 0 tai n
+    pas j ov 0 tai n
+        board[i][j] : rnd.ses!() < 0.3
+pas gen ov 0 tai 160
+    sil next [[vis]] : pila(n, pila(n, nai))
+    sil alive : 0
+    pas i ov 0 tai n
+        pas j ov 0 tai n
+            sil k : 0
+            pas di ov -1 ta 1
+                pas dj ov -1 ta 1
+                    zo (di =/= 0 ul dj =/= 0) ek board[(i + di + n) % n][(j + dj + n) % n] ka k : k + 1
+            ven live : k = 3 ul (k = 2 ek board[i][j])
+            next[i][j] : live
+            zo board[i][j]
+                alive : alive + 1
+                gor.kut(tri(i tu dek - 19.5, 0.0, j tu dek - 19.5), tri(0.9, 0.9, 0.9), "green")
+    gor.ciz("alive", gen tu dek, alive tu dek)
+    gor.kar()
+    board : next
+sil left : 0
+pas row ov board
+    pas c ov row
+        left : left + c
+kan "after 160 generations, [left] cells are alive"

@@ -1,0 +1,39 @@
+~ tri: 3D vectors of dek, with units
+mira m
+mira s
+mira km : 1000 m
+ven a : tri(1.0, 2.0, 2.0)
+ven b : tri(-2.0, 0.5, 4.0)
+kan a + b
+kan a - b
+kan -a
+kan a * 2.0
+kan 3 * a
+kan a / 4.0
+kan nu.ab(a)
+kan nu.nok(a, b)
+kan nu.kru(a, b)
+kan nu.kru(b, a) = -nu.kru(a, b)
+kan nu.yon(a)
+kan nu.ab(nu.yon(b))
+kan a.x + a.y + a.z
+kan a = tri(1.0, 2.0, 2.0)
+kan a =/= b
+kan [a, b, a].som()
+ven p : tri(3.0, 0.0, 4.0) * 1.0 m
+ven v : tri(1.0, 1.0, 0.0) * 2.0 m/s
+kan p
+kan v * 3.0 s
+kan p + v * 0.5 s
+kan nu.ab(p)
+kan nu.nok(p, v)
+kan nu.kru(p, v)
+kan p.x
+kan p * 1.0 km
+kan "the arrow is [p]"
+sil z tri m
+kan z
+ven big : tri(1e300, 1e300, 0.0)
+kan nu.ab(big)
+kan tri(0.1, 0.2, 0.3) + tri(0.2, 0.1, 0.0)
+kan tri(1, 2, 3)

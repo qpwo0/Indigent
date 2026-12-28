@@ -1,0 +1,50 @@
+~ Boids: a flock with three rules (keep apart, match your neighbours' heading, move to their
+~ middle), plus a gentle pull back towards the centre. Every bird is an agent with its own state.
+kel Bird
+    p tri
+    v tri
+
+ven rnd : zar(11)
+ven n : 90
+sil fl [Bird] : []
+pas i ov 0 tai n
+    fl.pon(Bird(p: rnd.yon!() * (6.0 * rnd.ses!()), v: rnd.yon!() * 0.6))
+
+olo limit(v tri, top dek) ru tri
+    ven s : nu.ab(v)
+    zo s > top ka tem v * (top / s)
+    tem v
+
+pas step ov 0 tai 400
+    sil nx [Bird] : []
+    pas i ov 0 tai n
+        sil apart : tri(0.0, 0.0, 0.0)
+        sil head : tri(0.0, 0.0, 0.0)
+        sil mid : tri(0.0, 0.0, 0.0)
+        sil near : 0
+        pas j ov 0 tai n
+            zo i =/= j
+                ven d : fl[j].p - fl[i].p
+                ven r : nu.ab(d)
+                zo r < 3.0
+                    near : near + 1
+                    head : head + fl[j].v
+                    mid : mid + fl[j].p
+                    zo r < 0.8 ka apart : apart - d / (r * r + 0.01)
+        sil v : fl[i].v + apart * 0.03 - fl[i].p * 0.002
+        zo near > 0
+            ven k : near tu dek
+            v : v + (head / k - fl[i].v) * 0.05 + (mid / k - fl[i].p) * 0.01
+        v : limit(v, 0.9)
+        nx.pon(Bird(p: fl[i].p + v * 0.1, v: v))
+    fl : nx
+    zo step % 4 = 0
+        pas b ov fl
+            gor.top(b.p, 0.18, "white")
+            gor.cig(b.p, b.p - nu.yon(b.v) * 0.5, "cyan")
+        gor.kar()
+sil spread : 0.0
+ven centre : [b.p pas b ov fl].som() / (n tu dek)
+pas b ov fl
+    spread : spread + nu.ab(b.p - centre)
+kan "the flock's middle is at [centre], and a bird is on average [spread / (n tu dek)] from it"

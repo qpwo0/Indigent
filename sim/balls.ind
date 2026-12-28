@@ -1,0 +1,77 @@
+~ Balls in a box: gravity, bounces off the walls, and elastic collisions between balls.
+mira m
+mira s
+mira kg
+ven g : tri(0.0, -9.81, 0.0) * 1.0 m/s^2
+ven dt : 0.004 s
+ven half : 2.0 m
+ven n : 24
+
+kel Ball
+    p tri m
+    v tri m/s
+    r dek m
+    w dek kg
+    col ser
+
+ven rnd : zar(7)
+ven cols : ["red", "orange", "yellow", "green", "teal", "blue", "purple", "pink"]
+sil balls [Ball] : []
+pas i ov 0 tai n
+    ven r : (0.12 + 0.12 * rnd.ses!()) * 1.0 m
+    ven p : tri(rnd.ses!() * 3.0 - 1.5, rnd.ses!() * 2.0, rnd.ses!() * 3.0 - 1.5) * 1.0 m
+    ven v : rnd.yon!() * 3.0 m/s
+    balls.pon(Ball(p: p, v: v, r: r, w: r * r * r / (0.001 m^3) * 1.0 kg, col: cols[i % cols.lar]))
+
+olo energy(bs [Ball], g tri m/s^2) ru dek
+    sil e : 0.0
+    pas b ov bs
+        e : e + (0.5 * b.w * nu.nok(b.v, b.v) - b.w * nu.nok(g, b.p)) / (1.0 kg * m^2/s^2)
+    tem e
+
+kan "energy at the start: [energy(balls, g)]"
+sil step : 0
+lum step < 2500
+    pas i ov 0 tai n
+        sil b : balls[i]
+        b.v : b.v + g * dt
+        b.p : b.p + b.v * dt
+        ven lim : half - b.r
+        ~ the walls: a ball that went past one is mirrored back, and so is its velocity
+        zo b.p.y < -lim
+            b.p : tri(b.p.x, -2.0 * lim - b.p.y, b.p.z)
+            b.v : tri(b.v.x, -b.v.y, b.v.z)
+        zo nu.ab(b.p.x) > lim
+            ven wx : zo b.p.x > 0.0 m ka lim zal -lim
+            b.p : tri(2.0 * wx - b.p.x, b.p.y, b.p.z)
+            b.v : tri(-b.v.x, b.v.y, b.v.z)
+        zo nu.ab(b.p.z) > lim
+            ven wz : zo b.p.z > 0.0 m ka lim zal -lim
+            b.p : tri(b.p.x, b.p.y, 2.0 * wz - b.p.z)
+            b.v : tri(b.v.x, b.v.y, -b.v.z)
+        balls[i] : b
+    ~ ball against ball: swap the velocity along the line between centres, weighted by mass
+    pas i ov 0 tai n
+        pas j ov i + 1 tai n
+            ven d : balls[j].p - balls[i].p
+            ven gap : nu.ab(d)
+            ven u : nu.nok(balls[j].v - balls[i].v, d)
+            zo gap < balls[i].r + balls[j].r ek u < 0.0 m^2/s
+                ven k : 2.0 * u / (gap * gap) / (balls[i].w + balls[j].w)
+                balls[i].v : balls[i].v + d * (k * balls[j].w)
+                balls[j].v : balls[j].v - d * (k * balls[i].w)
+    zo step % 10 = 0
+        pas b ov balls
+            gor.top(b.p, b.r, b.col)
+        ~ the box as its 12 edges: pairs of corners that differ in one coordinate
+        pas c ov 0 tai 8
+            pas bit ov [1, 2, 4]
+                zo c % (2 * bit) < bit
+                    ven d : c + bit
+                    ven a1 : tri(zo c % 2 = 1 ka 2.0 zal -2.0, zo c % 4 >= 2 ka 2.0 zal -2.0, zo c >= 4 ka 2.0 zal -2.0) * 1.0 m
+                    ven b1 : tri(zo d % 2 = 1 ka 2.0 zal -2.0, zo d % 4 >= 2 ka 2.0 zal -2.0, zo d >= 4 ka 2.0 zal -2.0) * 1.0 m
+                    gor.cig(a1, b1, "#5f8f74")
+        gor.ciz("energy", step tu dek, energy(balls, g))
+        gor.kar()
+    step : step + 1
+kan "energy at the end: [energy(balls, g)]"

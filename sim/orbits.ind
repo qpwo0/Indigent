@@ -1,0 +1,77 @@
+~ N-body gravity: the Sun, the inner planets and Jupiter, with leapfrog (kick, drift, kick) steps.
+~ Lengths in AU and time in years; mu = G M, so the Sun's mu is 4 pi^2 AU^3/yr^2.
+mira AU
+mira yr
+ven sunmu : 4.0 * nu.pi * nu.pi * 1.0 AU^3/yr^2
+
+kel Body
+    p tri AU
+    v tri AU/yr
+    mu dek AU^3/yr^2
+    size dek AU
+    col ser
+
+olo planet(a dek AU, frac dek, size dek AU, col ser, sunmu dek AU^3/yr^2) ru Body
+    ~ a circular orbit: speed sqrt(mu / a)
+    ven speed : nu.kar(sunmu / a)
+    tem Body(p: tri(1.0, 0.0, 0.0) * a, v: tri(0.0, 0.0, 1.0) * speed, mu: sunmu * frac, size: size, col: col)
+
+sil bs [Body] : []
+bs.pon(Body(p: tri(0.0, 0.0, 0.0) * 1.0 AU, v: tri(0.0, 0.0, 0.0) * 1.0 AU/yr, mu: sunmu, size: 0.25 AU, col: "yellow"))
+bs.pon(planet(0.387 AU, 1.66e-7, 0.05 AU, "gray", sunmu))
+bs.pon(planet(0.723 AU, 2.45e-6, 0.08 AU, "orange", sunmu))
+bs.pon(planet(1.0 AU, 3.0e-6, 0.09 AU, "blue", sunmu))
+bs.pon(planet(1.524 AU, 3.2e-7, 0.07 AU, "red", sunmu))
+bs.pon(planet(5.203 AU, 9.55e-4, 0.18 AU, "brown", sunmu))
+
+~ the accelerations every body feels from all the others
+olo accel(bs [Body]) ru [tri AU/yr^2]
+    sil acc [tri AU/yr^2] : pila(bs.lar, tri(0.0, 0.0, 0.0) * 1.0 AU/yr^2)
+    pas i ov 0 tai bs.lar
+        pas j ov i + 1 tai bs.lar
+            ven d : bs[j].p - bs[i].p
+            ven r : nu.ab(d)
+            ven u : d / (r * r * r)
+            acc[i] : acc[i] + u * bs[j].mu
+            acc[j] : acc[j] - u * bs[i].mu
+    tem acc
+
+olo energy(bs [Body]) ru dek
+    sil e : 0.0 AU^5/yr^4
+    pas i ov 0 tai bs.lar
+        e : e + 0.5 * bs[i].mu * nu.nok(bs[i].v, bs[i].v)
+        pas j ov i + 1 tai bs.lar
+            e : e - bs[i].mu * bs[j].mu / nu.ab(bs[j].p - bs[i].p)
+    tem e / (1.0 AU^5/yr^4)
+
+olo spin(bs [Body]) ru tri
+    sil l : tri(0.0, 0.0, 0.0) * 1.0 AU^5/yr^3
+    pas b ov bs
+        l : l + nu.kru(b.p, b.v) * b.mu
+    tem l / (1.0 AU^5/yr^3)
+
+ven e0 : energy(bs)
+ven l0 : spin(bs)
+ven dt : 0.0005 yr
+sil a : accel(bs)
+sil t : 0.0 yr
+pas step ov 1 ta 24000
+    pas i ov 0 tai bs.lar
+        sil b : bs[i]
+        b.v : b.v + a[i] * (dt / 2.0)
+        b.p : b.p + b.v * dt
+        bs[i] : b
+    a : accel(bs)
+    pas i ov 0 tai bs.lar
+        sil b : bs[i]
+        b.v : b.v + a[i] * (dt / 2.0)
+        bs[i] : b
+    t : t + dt
+    zo step % 80 = 0
+        pas b ov bs
+            gor.top(b.p, b.size, b.col)
+        gor.ciz("Earth to Sun (AU)", t / (1.0 yr), nu.ab(bs[3].p - bs[0].p) / (1.0 AU))
+        gor.kar()
+kan "after [t]: the energy changed by [nu.ab((energy(bs) - e0) / e0)] of itself"
+kan "angular momentum changed by [nu.ab(spin(bs) - l0) / nu.ab(l0)] of itself"
+kan "Earth is [nu.ab(bs[3].p - bs[0].p)] from the Sun"

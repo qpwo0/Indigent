@@ -1,0 +1,20 @@
+~ Monte Carlo: throw random points into a cube, and count how many land inside the ball that
+~ fits in it. The share inside is pi/6, so 6 times the share estimates pi. The seed makes the
+~ same run every time, on every VM.
+ven rnd : zar(2026)
+sil inside : 0
+sil thrown : 0
+pas batch ov 1 ta 60
+    pas k ov 1 ta 500
+        ven p : tri(rnd.ses!() * 2.0 - 1.0, rnd.ses!() * 2.0 - 1.0, rnd.ses!() * 2.0 - 1.0)
+        thrown : thrown + 1
+        ven hit : nu.ab(p) <= 1.0
+        inside : inside + hit
+        zo k % 10 = 0 ka gor.nok(p, zo hit ka "yellow" zal "#3e63dd")
+    ven est : 6.0 * (inside tu dek) / (thrown tu dek)
+    gor.ciz("estimate", thrown tu dek, est)
+    gor.ciz("pi", thrown tu dek, nu.pi)
+    gor.kar()
+ven est : 6.0 * (inside tu dek) / (thrown tu dek)
+kan "[inside] of [thrown] points landed inside: pi is about [est]"
+kan "off by [nu.ab(est - nu.pi)]; the expected error is about [6.0 * nu.kar((nu.pi / 6.0) * (1.0 - nu.pi / 6.0) / (thrown tu dek))]"

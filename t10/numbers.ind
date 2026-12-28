@@ -1,0 +1,18 @@
+~ exponents in numbers, and square roots of derived units
+mira m
+mira s
+mira kg
+mira N : 1 kg*m/s^2
+mira km : 1000 m
+kan 6.674e-11
+kan 2.998E8
+kan 1e0
+kan 1.5e+3
+kan -2.5e-4
+kan 1e-300 * 1e-300
+ven q sef : 1.25e-2
+kan q
+kan q * 4e2
+kan nu.kar(50.0 N / (2.0 kg) / (1.0 m))
+kan nu.kar(4.0 km * 1.0 m)
+kan nu.kar(9.0 m^2)
